@@ -20,7 +20,9 @@ npm run ios
 npm run web
 ```
 
-`EXPO_PUBLIC_API_URL` phải trỏ đến Multition API. Khi chạy trên điện thoại thật, hãy dùng IP LAN của máy chạy backend thay vì `localhost`.
+`EXPO_PUBLIC_API_URL` trỏ đến Multition API. Khi chạy trên điện thoại thật, hãy dùng IP LAN của máy chạy backend thay vì `localhost`. Bản phát hành dùng URL HTTPS của API trên EC2.
+
+Luồng đăng nhập dự kiến dùng Google OAuth qua Supabase. App dùng phiên Supabase để gọi API NestJS. CV được gửi qua API khi tải lên và chia sẻ theo từng đơn ứng tuyển.
 
 ## Cấu trúc khởi đầu
 
