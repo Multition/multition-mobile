@@ -3,11 +3,13 @@
 Scaffold React Native, Expo SDK 57, Expo Router và TypeScript cho ứng dụng Multition.
 Kiến trúc đã chốt là MVVM theo tính năng. Màn hình trong repo hiện là màn hình khởi động.
 
+Xem [AGENTS.md](AGENTS.md) khi bắt đầu issue với agent.
+
 ## Chạy local
 
 ```bash
 cp .env.example .env
-npm install
+npm ci
 npm start
 ```
 
@@ -34,13 +36,12 @@ src/
 └── types/        # Generated OpenAPI types
 ```
 
-OpenAPI types được sinh từ `multition-api/openapi/openapi.json` vào
-`src/types/generated/core-api.d.ts`. Không sửa file generated bằng tay; thay đổi
-contract ở API repo rồi chạy `npm run contracts:sync` tại đó. Snapshot được
-commit trong mobile repo để clone và chạy độc lập.
+Kiểu nghiệp vụ nằm ở `src/types/generated/mvp-v1.d.ts`, sinh từ `multition-api/openapi/mvp-v1.yaml`. Dùng snapshot này để làm UI theo contract và mock trước khi API sẵn sàng. `core-api.d.ts` phản ánh OpenAPI do NestJS đang xuất. Cập nhật spec ở API repo rồi chạy `npm run contracts:sync` để sinh lại cả hai snapshot.
 
 Màn hình `src/app/index.tsx` chỉ là bootstrap screen để xác nhận app chạy và có
 thể được thay thế hoàn toàn khi nhóm bắt đầu thiết kế UI.
+
+Nguyễn Quốc Trung phụ trách triển khai mobile. Bắt đầu với Home cuộc thi nổi bật, Search theo từ khóa và chi tiết cuộc thi → bài tuyển. Dùng cùng ID cuộc thi ở mọi luồng, hiển thị trạng thái chờ trên bài tuyển và kết nối màn admin theo quyền. [Phân công Assignment 3](https://github.com/Multition/multition-docs/blob/main/development/assignment-3-handoff.md)
 
 ## APK Android
 
