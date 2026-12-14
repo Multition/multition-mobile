@@ -5,7 +5,7 @@ const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN?.trim();
 if (dsn) {
   Sentry.init({
     dsn,
-    environment: process.env.EXPO_PUBLIC_SENTRY_ENVIRONMENT ?? (__DEV__ ? 'development' : 'production'),
+    environment: process.env.EXPO_PUBLIC_SENTRY_ENVIRONMENT?.trim() || (__DEV__ ? 'development' : 'production'),
     sendDefaultPii: false,
     tracesSampleRate: 0,
     beforeBreadcrumb: () => null,
