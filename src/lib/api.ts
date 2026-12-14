@@ -1,6 +1,7 @@
 import { supabase } from '../features/auth/supabase';
 import type { components as CoreComponents } from '../types/generated/core-api';
 import type { components as MvpComponents } from '../types/generated/mvp-v1';
+import { reportApiFailure } from './monitoring';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? (__DEV__ ? 'http://localhost:4000' : undefined);
 
@@ -15,7 +16,7 @@ function getApiUrl() {
 }
 
 export async function getApiHealth(signal?: AbortSignal): Promise<ApiHealth> {
-  const response = await fetch(`${getApiUrl()}/health`, { signal });
+  const response = await fetchApi('health', `${getApiUrl()}/health`, { signal });
   if (!response.ok) throw new Error('API health check failed');
   return response.json() as Promise<ApiHealth>;
 }
@@ -35,7 +36,7 @@ export async function getCurrentUser(signal?: AbortSignal): Promise<CurrentUser>
   if (!session) throw new ApiRequestError(401, 'UNAUTHENTICATED');
 
   const url = `${getApiUrl()}/v1/me`;
-  const request = (token: string) => fetch(url, {
+  const request = (token: string) => fetchApi('current-user', url, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, application/problem+json' },
     signal,
   });
@@ -63,4 +64,20 @@ export async function getCurrentUser(signal?: AbortSignal): Promise<CurrentUser>
     throw new ApiRequestError(response.status, problem?.code);
   }
   return response.json() as Promise<CurrentUser>;
+}
+
+async function fetchApi(operation: 'health' | 'current-user', url: string, options: RequestInit) {
+  let response: Response;
+  try {
+    response = await fetch(url, options);
+  } catch (error) {
+    if (!options.signal?.aborted) {
+      reportApiFailure(operation, 'network');
+    }
+    throw error;
+  }
+  if (response.status >= 500) {
+    reportApiFailure(operation, response.status, response.headers.get('x-request-id'));
+  }
+  return response;
 }
