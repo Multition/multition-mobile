@@ -1,7 +1,7 @@
 # Multition Mobile
 
-Scaffold React Native, Expo SDK 57, Expo Router và TypeScript cho ứng dụng Multition.
-Kiến trúc đã chốt là MVVM theo tính năng. Màn hình trong repo hiện là màn hình khởi động.
+Ứng dụng Multition dùng React Native, Expo SDK 57, Expo Router và TypeScript.
+Kiến trúc là MVVM theo tính năng. Màn hình khởi động hiện có nút thử luồng đăng nhập.
 
 Xem [AGENTS.md](AGENTS.md) khi bắt đầu issue với agent.
 
@@ -24,28 +24,36 @@ npm run web
 
 `EXPO_PUBLIC_API_URL` trỏ đến Multition API. Khi chạy trên điện thoại thật, hãy dùng IP LAN của máy chạy backend thay vì `localhost`. Bản phát hành dùng URL HTTPS của API trên EC2.
 
-Luồng đăng nhập dự kiến dùng Google OAuth qua Supabase. App dùng phiên Supabase để gọi API NestJS. CV được gửi qua API khi tải lên và chia sẻ theo từng đơn ứng tuyển.
+## Google OAuth trên Android
+
+1. Trong Google Auth Platform, tạo OAuth client kiểu **Web application**. Thêm `https://<project-ref>.supabase.co/auth/v1/callback` vào **Authorized redirect URIs**. Nếu ứng dụng Google đang ở chế độ Testing, thêm tài khoản dùng để kiểm tra vào danh sách test users.
+2. Trong Supabase Auth, bật provider Google và nhập Client ID, Client Secret tại dashboard. Thêm đúng `multition://auth-callback` vào Redirect URLs. Dùng signing key bất đối xứng `ES256` hoặc `RS256` đang hoạt động trong project.
+3. Trong `.env` của mobile, điền `EXPO_PUBLIC_SUPABASE_URL` và `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Dùng cùng project cho `SUPABASE_URL` của NestJS. Google Client Secret được lưu trong Supabase.
+4. Với Android emulator và API local, đặt `EXPO_PUBLIC_API_URL=http://127.0.0.1:4000` và chạy `adb reverse tcp:4000 tcp:4000`. Dùng JDK 17 để cài bản development bằng `npx expo run:android`. Các lần sau, mở Metro bằng `npx expo start --dev-client`. [Môi trường Android của React Native](https://reactnative.dev/docs/set-up-your-environment)
+
+Google trả về Supabase qua HTTPS. Supabase chuyển mã ngắn hạn về `multition://auth-callback`. Bản development có native scheme để nhận callback. App đổi mã bằng PKCE S256 và lưu phiên bằng SecureStore. [Google provider](https://supabase.com/docs/guides/auth/social-sign-in/auth-google), [Expo linking](https://docs.expo.dev/linking/into-your-app/)
+
+Màn hình nghiệp vụ dùng `useAuth()` từ `src/features/auth/auth-provider.tsx`. `getCurrentUser()` trong `src/lib/api.ts` gọi `GET /v1/me` bằng access token Supabase và thử lại một lần sau HTTP 401. Nối hàm này khi module hồ sơ/CV của API đã có endpoint thật.
 
 ## Cấu trúc khởi đầu
 
 ```text
 src/
 ├── app/          # Expo Router entrypoint
-├── features/     # Dự kiến: màn hình, ViewModel bằng hook và API theo feature
+├── features/     # Auth và các feature theo MVVM
 ├── lib/          # API client foundation
 └── types/        # Generated OpenAPI types
 ```
 
 Kiểu nghiệp vụ nằm ở `src/types/generated/mvp-v1.d.ts`, sinh từ `multition-api/openapi/mvp-v1.yaml`. Dùng snapshot này để làm UI theo contract và mock trước khi API sẵn sàng. `core-api.d.ts` phản ánh OpenAPI do NestJS đang xuất. Cập nhật spec ở API repo rồi chạy `npm run contracts:sync` để sinh lại cả hai snapshot.
 
-Màn hình `src/app/index.tsx` chỉ là bootstrap screen để xác nhận app chạy và có
-thể được thay thế hoàn toàn khi nhóm bắt đầu thiết kế UI.
+Trung có thể thay màn hình khởi động `src/app/index.tsx` bằng luồng đăng nhập và onboarding theo Figma, sử dụng lại `AuthProvider` và callback hiện có.
 
 Nguyễn Quốc Trung phụ trách triển khai mobile. Bắt đầu với Home cuộc thi nổi bật, Search theo từ khóa và chi tiết cuộc thi → bài tuyển. Dùng cùng ID cuộc thi ở mọi luồng, hiển thị trạng thái chờ trên bài tuyển và kết nối màn admin theo quyền. [Phân công Assignment 3](https://github.com/Multition/multition-docs/blob/main/development/assignment-3-handoff.md)
 
 ## APK Android
 
-Profile `release` trong `eas.json` tạo APK cài trực tiếp. Liên kết repo với dự án EAS của nhóm, thiết lập thông tin ký build Android và đặt `EXPO_PUBLIC_API_URL` thành URL HTTPS của backend trong môi trường `production` trên EAS.
+Profile `release` trong `eas.json` tạo APK cài trực tiếp. Liên kết repo với dự án EAS của nhóm và thiết lập thông tin ký build Android. Trong môi trường `production` trên EAS, đặt `EXPO_PUBLIC_API_URL` thành URL HTTPS của backend, cùng hai biến `EXPO_PUBLIC_SUPABASE_*` của project phát hành.
 
 ```bash
 eas build --platform android --profile release
