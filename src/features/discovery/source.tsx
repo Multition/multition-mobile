@@ -3,7 +3,7 @@ import { createContext, type PropsWithChildren, useContext, useMemo } from 'reac
 import { createDiscoveryApi, type GetAccessToken } from './api';
 import { mockDiscoveryApi } from './mock';
 
-export const usesMockDiscovery = __DEV__ && process.env.EXPO_PUBLIC_DISCOVERY_SOURCE !== 'api';
+export const usesMockDiscovery = __DEV__ && process.env.EXPO_PUBLIC_DISCOVERY_SOURCE === 'mock';
 
 const DiscoveryContext = createContext(createDiscoveryApi());
 
