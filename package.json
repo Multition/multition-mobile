@@ -49,7 +49,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "expo customize tsconfig.json && tsc --noEmit",
     "test:discovery-contract": "node --test tests/discovery-contract.test.mjs",
     "mock:discovery-http": "node tests/fixtures/discovery-http.mjs",
     "test:applications-contract": "node --test tests/applications-contract.test.mjs"
