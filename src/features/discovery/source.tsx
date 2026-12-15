@@ -5,7 +5,7 @@ import type { GetAccessToken } from '@/lib/api';
 import { createDiscoveryApi, type DiscoveryApi } from './api';
 import { mockDiscoveryApi } from './mock';
 
-export const usesMockDiscovery = __DEV__ && process.env.EXPO_PUBLIC_DISCOVERY_SOURCE !== 'api';
+export const usesMockDiscovery = __DEV__ && process.env.EXPO_PUBLIC_DISCOVERY_SOURCE === 'mock';
 
 const DiscoveryContext = createContext(createDiscoveryApi());
 

@@ -1,4 +1,4 @@
-import { ApiError, requestApiJson, type GetAccessToken } from '@/lib/api';
+import { requestApiJson, type GetAccessToken } from '@/lib/api';
 import type { components, paths } from '@/types/generated/mvp-v1';
 
 type Schemas = components['schemas'];
@@ -39,21 +39,16 @@ function path(template: keyof paths, parameters: Record<string, string> = {}) {
 }
 
 export function createApplicationsApi(getAccessToken?: GetAccessToken): ApplicationsApi {
-  async function request<T>(
+  function request<T>(
     template: keyof paths,
     parameters: Record<string, string>,
     options?: NonNullable<Parameters<typeof requestApiJson<T>>[1]>,
   ) {
-    const url = path(template, parameters);
-    const accessToken = await getAccessToken?.();
-    try {
-      return await requestApiJson<T>(url, { ...options, accessToken });
-    } catch (error) {
-      if (!getAccessToken || options?.signal?.aborted || !(error instanceof ApiError) || error.status !== 401) throw error;
-      const renewed = await getAccessToken(true);
-      if (!renewed || renewed === accessToken) throw error;
-      return requestApiJson<T>(url, { ...options, accessToken: renewed });
-    }
+    return requestApiJson<T>(path(template, parameters), {
+      ...options,
+      getAccessToken,
+      operation: template === '/v1/me' ? 'current-user' : 'applications',
+    });
   }
 
   return {

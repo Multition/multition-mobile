@@ -2,7 +2,10 @@ import { Image } from 'expo-image';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/features/auth/auth-provider';
+
 import type { Category } from './api';
+import { usesMockDiscovery } from './source';
 import { categoryLabels, colors, CompetitionCard, MoreResults, QueryState } from './ui';
 import { useHomeViewModel } from './view-models';
 
@@ -10,6 +13,8 @@ const categories = Object.keys(categoryLabels) as Category[];
 
 export function HomeScreen({ openCompetition }: { openCompetition: (id: string) => void }) {
   const { category, setCategory, competitions } = useHomeViewModel();
+  const { userId, busy, error, signOut } = useAuth();
+  const showSignOut = !usesMockDiscovery && Boolean(userId);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
@@ -22,9 +27,17 @@ export function HomeScreen({ openCompetition }: { openCompetition: (id: string) 
           <CompetitionCard item={item} hero={index === 0} onPress={() => openCompetition(item.id)} />
         )}
         ListHeaderComponent={
-          <View style={styles.brand}>
-            <Image source={require('@/assets/images/multition-logo.png')} contentFit="contain" style={styles.logo} />
-            <Text style={styles.brandText}>Multition</Text>
+          <View>
+            <View style={styles.brand}>
+              <Image source={require('@/assets/images/multition-logo.png')} contentFit="contain" style={styles.logo} />
+              <Text style={styles.brandText}>Multition</Text>
+              {showSignOut && (
+                <Pressable accessibilityRole="button" disabled={busy} onPress={() => void signOut()} style={styles.signOut}>
+                  <Text style={styles.signOutLabel}>Đăng xuất</Text>
+                </Pressable>
+              )}
+            </View>
+            {showSignOut && error && <Text accessibilityRole="alert" style={styles.authError}>{error}</Text>}
           </View>
         }
         renderSectionHeader={() => (
@@ -91,6 +104,13 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.ink,
   },
+  signOut: {
+    marginLeft: 'auto',
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  signOutLabel: { color: colors.teal, fontWeight: '600' },
+  authError: { color: colors.ink, marginTop: 8 },
   title: {
     fontSize: 29,
     lineHeight: 36,

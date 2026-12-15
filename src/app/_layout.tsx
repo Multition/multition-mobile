@@ -1,35 +1,33 @@
-import { Tabs } from 'expo-router';
+import * as Sentry from '@sentry/react-native';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
-import { ApplicationProviders } from '@/features/applications/source';
-import { colors, Icon } from '@/features/discovery/ui';
+import { AuthProvider, useAuth } from '@/features/auth/auth-provider';
+import { usesMockDiscovery } from '@/features/discovery/source';
+import '@/lib/monitoring';
 
-export default function RootLayout() {
+function RootNavigator() {
+  const { isRestoring, userId } = useAuth();
+  const canOpenTabs = usesMockDiscovery || (!isRestoring && Boolean(userId));
+
   return (
-    <ApplicationProviders>
-      <StatusBar style="dark" />
-      <Tabs initialRouteName="home" screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.teal,
-        tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.border },
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
-      }}>
-        <Tabs.Screen name="home" options={{
-          title: 'Trang chủ',
-          tabBarIcon: ({ color }) => <Icon name="home" color={color} />,
-        }} />
-        <Tabs.Screen name="search" options={{
-          title: 'Tìm kiếm',
-          tabBarIcon: ({ color }) => <Icon name="search" color={color} />,
-        }} />
-        <Tabs.Screen name="activity" options={{
-          title: 'Cá nhân',
-          tabBarIcon: ({ color }) => <Icon name="activity" color={color} />,
-        }} />
-        <Tabs.Screen name="index" options={{ href: null }} />
-        <Tabs.Screen name="+not-found" options={{ href: null }} />
-      </Tabs>
-    </ApplicationProviders>
+    <Stack initialRouteName="index" screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
+      <Stack.Protected guard={canOpenTabs}>
+        <Stack.Screen name="(tabs)" />
+      </Stack.Protected>
+      <Stack.Screen name="auth-callback" />
+    </Stack>
   );
 }
+
+function RootLayout() {
+  return (
+    <AuthProvider>
+      <StatusBar style="dark" />
+      <RootNavigator />
+    </AuthProvider>
+  );
+}
+
+export default Sentry.wrap(RootLayout);
