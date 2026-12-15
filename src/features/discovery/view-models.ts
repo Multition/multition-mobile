@@ -18,10 +18,10 @@ export function useHomeViewModel() {
 
 export type SearchTab = 'teams' | 'competitions';
 
-export function useSearchViewModel() {
+export function useSearchViewModel(initialKeyword = '') {
   const api = useDiscoveryApi();
   const [tab, setTab] = useState<SearchTab>('teams');
-  const [keyword, setKeyword] = useState('');
+  const [keyword, setKeyword] = useState(initialKeyword);
   const trimmed = keyword.trim();
   const [debounced, setDebounced] = useState(trimmed);
 
@@ -36,6 +36,8 @@ export function useSearchViewModel() {
   const loadPosts = useCallback((cursor: string | undefined, signal: AbortSignal) =>
     api.listPosts({ q, cursor }, signal), [api, q]);
   const settled = trimmed === debounced;
+  const posts = usePages(settled && tab === 'teams' ? loadPosts : null);
+  useRefreshOnFocus(posts.retry);
 
   return {
     tab,
@@ -43,7 +45,7 @@ export function useSearchViewModel() {
     keyword,
     setKeyword,
     competitions: usePages(settled && tab === 'competitions' ? loadCompetitions : null),
-    posts: usePages(settled && tab === 'teams' ? loadPosts : null),
+    posts,
   };
 }
 

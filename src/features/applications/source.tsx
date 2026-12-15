@@ -26,7 +26,7 @@ export function ApplicationProviders({ children, getAccessToken }: PropsWithChil
 
   const discovery = useMemo(() => {
     if (!mock) return undefined;
-    const base = createMockDiscoveryApi(mock.projectPost);
+    const base = createMockDiscoveryApi(mock.projectPost, mock.posts);
     return {
       ...base,
       async getPost(...args: Parameters<typeof base.getPost>) {

@@ -17,3 +17,7 @@ Nhóm đã chọn React Native và MVVM. Người phụ trách cần ghi phần 
 Trong issue #11, Codex nối lớp HTTP theo MVP, và viết dữ liệu mô phỏng cùng ca kiểm thử cho retry, tranh suất cuối và thu hồi quyền. Kết quả xác minh được ghi trong [README](README.md#ca-kiểm-thử-issue-11). Phiên đăng nhập và môi trường API nghiệp vụ thuộc phần bàn giao của nhóm.
 
 Codex ghép ứng tuyển và khu vực Cá nhân vào điều hướng có xác thực, đồng thời dùng lại cơ chế HTTP và refresh phiên của Home/Search.
+
+Trong issue #9, Codex đối chiếu prototype với OpenAPI, hiện thực form đăng tuyển và đề xuất, màn xem trước và quản lý vòng đời bài. Codex dùng các kiểu MVP trong lớp HTTP và mock dùng chung với Search, bổ sung ca kiểm tra giữ ID, retry, quyền trưởng đội và tranh suất. Bằng chứng kiểm thử nằm trong [README](README.md#ca-kiểm-thử-issue-9). Trung xác nhận phần triển khai và mức đóng góp cuối cùng khi review.
+
+Codex ghép đăng tuyển, đề xuất cuộc thi và quản lý bài vào cùng nhóm route đã xác thực, giữ bộ dữ liệu mẫu dùng chung giữa các luồng.

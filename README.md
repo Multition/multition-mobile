@@ -145,3 +145,18 @@ Kết quả sau khi chỉnh giao diện theo Figma
 - `npm run typecheck`, `npm run lint` và `git diff --check` đều đạt. Hai bộ test hợp đồng vẫn đạt 5/5 mỗi bộ.
 - Với dữ liệu mẫu, **Ứng tuyển vào đội** mở hộp thoại trên bài Nova. Nút gửi chuyển sang hộp thoại thành công, rồi **Xem ứng tuyển của tôi** mở đúng lịch sử với đơn **Chờ phản hồi**.
 - Từ lịch sử, nút **Quay lại** mở **Cá nhân**. Trưởng đội đã đi qua danh sách **Chờ phản hồi / Đã xử lý**, mở hồ sơ, xác nhận ứng viên, trở về màn quản lý có trạng thái **Đã đủ thành viên** rồi thấy đội hình **4/4**.
+
+## Ca kiểm thử issue #9
+
+Đăng, sửa và đóng bài trong chế độ API phụ thuộc [API bài tuyển](https://github.com/Multition/multition-api/issues/10) và [API đề xuất cuộc thi](https://github.com/Multition/multition-api/issues/11).
+
+- **Nguồn dữ liệu.** Expo Go trên Android Emulator 17 dùng mock typed MVP. Bài mới, đội, Search và danh sách đơn dùng cùng dữ liệu trong phiên chạy.
+- **Kiểm tra tự động.** `npm run typecheck` và `npm run lint` đạt. `npm run test:discovery-contract` đạt 5/5 và `npm run test:applications-contract` đạt 8/8. Các ca bổ sung kiểm tra giữ ID khi tái sử dụng đề xuất, retry cùng idempotency key, khóa vai trò/số suất sau khi có đơn, đóng đơn đang chờ và lỗi `TEAM_CAPACITY_EXCEEDED` khi tranh suất cuối. HTTP fixture kiểm tra header, payload, method và Problem Details.
+- **API tích hợp.** Chế độ `EXPO_PUBLIC_DISCOVERY_SOURCE=api` dùng `GET /v1/competitions`, `GET /v1/me/teams?role=CAPTAIN` và `GET /v1/teams/{teamId}` cùng các endpoint tạo, sửa, đóng và liệt kê bài theo OpenAPI MVP. Kiểm thử với server thật còn chờ API nghiệp vụ và hàm cấp/làm mới token Supabase được truyền vào `ApplicationProviders`.
+
+| Thao tác trên Android | Kết quả |
+| --- | --- |
+| Tìm `Green`, chọn Green Campus Challenge, tạo đội Green Mobile, xem trước, quay lại form rồi đăng | Bản nháp được giữ. App hiện màn thành công và mở đúng màn quản lý Green Mobile. |
+| Sửa vai trò thành Mobile Designer Lead, mở xác nhận rồi đóng bài | Tên mới hiển thị, bài chuyển sang Đã đóng tuyển, hạn mức tăng từ 1 lên 2 suất. |
+| Đăng thêm cho Green Mobile từ màn quản lý | Form chọn đúng đội. Nhập 3 suất bị từ chối, đổi thành 2 suất thì mở được bản xem trước. Bước xác nhận cuối còn chờ vì phiên kiểm thử Android dừng trước khi gửi. |
+| Đề xuất mới và kiểm tra xuất hiện trong Tìm kiếm → Đội | Ca Android còn chờ. Ca contract đã xác nhận bài xuất hiện ở luồng tìm đội với cùng ID cuộc thi đang chờ, trong khi danh mục chỉ trả cuộc thi đã xác minh. |

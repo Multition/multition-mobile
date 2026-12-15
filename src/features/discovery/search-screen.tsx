@@ -9,11 +9,12 @@ const tabs: { key: SearchTab; title: string }[] = [
   { key: 'competitions', title: 'Cuộc thi' },
 ];
 
-export function SearchScreen({ openCompetition, openPost }: {
+export function SearchScreen({ openCompetition, openPost, initialKeyword }: {
   openCompetition: (id: string) => void;
   openPost: (id: string) => void;
+  initialKeyword?: string;
 }) {
-  const { tab, setTab, keyword, setKeyword, competitions, posts } = useSearchViewModel();
+  const { tab, setTab, keyword, setKeyword, competitions, posts } = useSearchViewModel(initialKeyword);
   const results = tab === 'teams' ? posts : competitions;
   const empty = <QueryState
     status={results.result.status}

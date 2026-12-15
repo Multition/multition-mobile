@@ -30,7 +30,7 @@ function useFocusedPages<T extends { id: string }>(
   return pages;
 }
 
-function uncertain(error: unknown) {
+export function uncertain(error: unknown) {
   return !(error instanceof ApiError) || error.status >= 500 || error.status === 429 ||
     error.code === 'REQUEST_IN_PROGRESS';
 }
@@ -38,7 +38,7 @@ function uncertain(error: unknown) {
 type OperationError = { cause: unknown };
 type OperationResult<T> = { data: T } | OperationError;
 
-function useOperation(refresh?: () => void) {
+export function useOperation(refresh?: () => void) {
   const lock = useRef(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<OperationError>();
@@ -260,7 +260,10 @@ export function useManagedPostsViewModel(teamId: string | undefined) {
   const load = useCallback((cursor: string | undefined, signal: AbortSignal) =>
     api.managedPosts(requireId(teamId), cursor, signal), [teamId, api]);
   const loadTeam = useCallback((signal: AbortSignal) => api.team(requireId(teamId), signal), [teamId, api]);
-  return { posts: useFocusedPages(load), team: useFocusedResource(loadTeam) };
+  const posts = useFocusedPages(load);
+  const team = useFocusedResource(loadTeam);
+  const operation = useOperation(() => { posts.retry(); team.retry(); });
+  return { posts, team, ...operation, close: (postId: string) => operation.run(() => api.closePost(postId)) };
 }
 
 export function useChatViewModel(teamId: string | undefined) {

@@ -12,6 +12,8 @@ export type User = Schemas['UserSummary'];
 export type Post = Schemas['RecruitmentPost'];
 export type PostDetail = Schemas['RecruitmentPostDetail'];
 export type ManagedPost = Schemas['ManagedRecruitmentPost'];
+export type PublishPostInput = Schemas['PublishRecruitmentPostInput'];
+export type EditPostInput = Schemas['UpdateRecruitmentPostInput'];
 export type Me = Schemas['Me'];
 export type Profile = Schemas['Profile'];
 export type Message = Schemas['Message'];
@@ -27,9 +29,12 @@ export type ApplicationsApi = {
   decide(id: string, decision: Decision): Promise<Application>;
   setCvSharing(id: string, cvId: string | null): Promise<Application>;
   cvLink(id: string): Promise<Schemas['CvDownloadLink']>;
-  myTeams(cursor: string | undefined, signal: AbortSignal): Promise<Schemas['MyTeamPage']>;
+  myTeams(cursor: string | undefined, signal: AbortSignal, role?: Schemas['TeamRole']): Promise<Schemas['MyTeamPage']>;
   team(teamId: string, signal: AbortSignal): Promise<Team>;
   managedPosts(teamId: string, cursor: string | undefined, signal: AbortSignal): Promise<Schemas['ManagedRecruitmentPostPage']>;
+  publishPost(input: PublishPostInput, key: string): Promise<ManagedPost>;
+  editPost(postId: string, input: EditPostInput): Promise<ManagedPost>;
+  closePost(postId: string): Promise<ManagedPost>;
   removeMember(teamId: string, membershipId: string): Promise<void>;
   messages(conversationId: string, cursor: string | undefined, signal: AbortSignal): Promise<Schemas['MessagePage']>;
 };
@@ -69,10 +74,14 @@ export function createApplicationsApi(getAccessToken?: GetAccessToken): Applicat
       method: 'PUT', body: { cvId } satisfies Schemas['CvSharingInput'],
     }),
     cvLink: (applicationId) => request('/v1/applications/{applicationId}/cv-download-link', { applicationId }, { method: 'POST' }),
-    myTeams: (cursor, signal) => request('/v1/me/teams', {}, { query: { cursor }, signal }),
+    myTeams: (cursor, signal, role) => request('/v1/me/teams', {}, { query: { cursor, role }, signal }),
     team: (teamId, signal) => request('/v1/teams/{teamId}', { teamId }, { signal }),
     managedPosts: (teamId, cursor, signal) =>
       request('/v1/teams/{teamId}/recruitment-posts', { teamId }, { query: { cursor }, signal }),
+    publishPost: (body, idempotencyKey) =>
+      request('/v1/recruitment-posts', {}, { method: 'POST', body, idempotencyKey }),
+    editPost: (postId, body) => request('/v1/recruitment-posts/{postId}', { postId }, { method: 'PATCH', body }),
+    closePost: (postId) => request('/v1/recruitment-posts/{postId}/close', { postId }, { method: 'POST' }),
     removeMember: (teamId, membershipId) => request('/v1/teams/{teamId}/members/{membershipId}', { teamId, membershipId }, {
       method: 'DELETE',
     }),

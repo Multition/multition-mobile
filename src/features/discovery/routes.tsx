@@ -7,7 +7,7 @@ import { CompetitionScreen, RecruitmentScreen } from './detail-screens';
 type DiscoveryTab = 'home' | 'search';
 
 export function DiscoveryStack() {
-  return <Stack screenOptions={{ headerShown: false }}>
+  return <Stack initialRouteName="index" screenOptions={{ headerShown: false }}>
     <Stack.Screen name="apply" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
   </Stack>;
 }

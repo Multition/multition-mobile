@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 
 import { AuthProvider, useAuth } from '@/features/auth/auth-provider';
 import { usesMockDiscovery } from '@/features/discovery/source';
-import '@/lib/monitoring';
+import { sentryConfigured } from '@/lib/monitoring';
 
 function RootNavigator() {
   const { isRestoring, userId } = useAuth();
@@ -30,4 +30,4 @@ function RootLayout() {
   );
 }
 
-export default Sentry.wrap(RootLayout);
+export default sentryConfigured ? Sentry.wrap(RootLayout) : RootLayout;
