@@ -37,7 +37,7 @@ export function getApiJson<T>(path: string, options?: RequestOptions) {
 
 export async function requestApiJson<T>(
   path: string,
-  options: RequestOptions & { method?: 'POST' | 'DELETE' | 'PUT'; body?: object; idempotencyKey?: string } = {},
+  options: RequestOptions & { method?: 'POST' | 'DELETE' | 'PUT' | 'PATCH'; body?: object; idempotencyKey?: string } = {},
 ): Promise<T> {
   if (!apiUrl) throw new Error('EXPO_PUBLIC_API_URL is required for the release build');
 

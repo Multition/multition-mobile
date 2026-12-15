@@ -1,8 +1,9 @@
-import { mockRecruitmentPosts } from '../discovery/mock';
+import { mockCompetitions, mockRecruitmentPosts, reference } from '../discovery/mock';
+import type { CompetitionReference } from '../discovery/api';
 import { ApiError } from '../../lib/api';
 
 import type {
-  Application, ApplicationsApi, Me, Membership, Post, PostDetail, Profile, SubmitInput, Team, User,
+  Application, ApplicationsApi, ManagedPost, Me, Membership, Post, PostDetail, Profile, SubmitInput, Team, User,
 } from './api';
 
 export const mockApplicant: User = {
@@ -28,6 +29,9 @@ function forbidden(): never { throw new ApiError(403, 'FORBIDDEN'); }
 function conflict(code: NonNullable<ApiError['code']>): never { throw new ApiError(409, code); }
 
 export function createApplicationsMock() {
+  const posts = mockRecruitmentPosts.map((post) => ({ ...post }));
+  const proposals = new Map<string, CompetitionReference>();
+  const publications = new Map<string, { payload: string; postId: string }>();
   let sequence = 0;
   let loseResponse = false;
   const id = () => `f08a5072-128a-4668-b940-${String(++sequence).padStart(12, '0')}`;
@@ -37,7 +41,7 @@ export function createApplicationsMock() {
   const applications: Application[] = [];
   const submitted = new Map<string, { input: SubmitInput; applicationId: string }>();
 
-  for (const post of mockRecruitmentPosts) {
+  for (const post of posts) {
     conversations.set(post.team.id, id());
     members.set(post.team.id, [
       { id: id(), user: post.captain, role: 'CAPTAIN', recruitedRole: null, joinedAt: post.createdAt },
@@ -68,7 +72,7 @@ export function createApplicationsMock() {
     { index: 2, name: 'Võ Khánh Linh', message: 'Mình muốn tham gia khảo sát nhu cầu sinh viên.' },
   ];
   for (const example of examples) {
-    addApplication(mockRecruitmentPosts[example.index], { id: id(), displayName: example.name, avatarUrl: null },
+    addApplication(posts[example.index], { id: id(), displayName: example.name, avatarUrl: null },
       { message: example.message }, seedTime);
   }
 
@@ -77,11 +81,11 @@ export function createApplicationsMock() {
   }
 
   function inCompetition(competitionId: string, userId: string) {
-    return mockRecruitmentPosts.some((post) => post.competition.id === competitionId && membership(post.team.id, userId));
+    return posts.some((post) => post.competition.id === competitionId && membership(post.team.id, userId));
   }
 
   function findPost(postId: string) {
-    return mockRecruitmentPosts.find((post) => post.id === postId) ?? notFound();
+    return posts.find((post) => post.id === postId) ?? notFound();
   }
 
   function update(application: Application, status: Application['status'], closedReason: Application['closedReason'] = null) {
@@ -116,6 +120,21 @@ export function createApplicationsMock() {
     return { ...post, viewer: { applicationId: application?.id ?? null, applyBlockedReason } };
   }
 
+  function managed(post: Post): ManagedPost {
+    const current = projectPost(post);
+    const received = applications.filter((app) => app.post.id === post.id);
+    return { ...current, hasApplications: received.length > 0,
+      pendingApplicationCount: received.filter((app) => app.status === 'PENDING').length };
+  }
+
+  function sourceKey(url: string) {
+    const source = new URL(url);
+    if (source.protocol !== 'https:' || source.username || source.password) throw new ApiError(422, 'VALIDATION_FAILED');
+    source.hash = '';
+    if (source.hostname.endsWith('.')) source.hostname = source.hostname.slice(0, -1);
+    return source.href;
+  }
+
   function applicationById(applicationId: string, userId: string) {
     const application = applications.find((item) => item.id === applicationId);
     if (!application) return notFound();
@@ -133,15 +152,17 @@ export function createApplicationsMock() {
   function teamFor(teamId: string, userId: string): Team {
     const roster = members.get(teamId) ?? notFound();
     const current = membership(teamId, userId) ?? notFound();
-    const post = projectPost(mockRecruitmentPosts.find((item) => item.team.id === teamId) ?? notFound());
+    const teamPosts = posts.filter((item) => item.team.id === teamId);
+    const post = teamPosts[0] ?? notFound();
+    const reserved = teamPosts.reduce((sum, item) => sum + projectPost(item).slotsRemaining, 0);
     return {
       team: { ...post.team, competition: post.competition, targetTeamSize: post.targetTeamSize,
         confirmedMemberCount: roster.length },
       membership: current,
       conversationId: conversations.get(teamId) ?? notFound(),
       members: [...roster],
-      openReservedSeats: post.slotsRemaining,
-      availableToPublish: post.targetTeamSize - roster.length - post.slotsRemaining,
+      openReservedSeats: reserved,
+      availableToPublish: post.targetTeamSize - roster.length - reserved,
     };
   }
 
@@ -165,7 +186,7 @@ export function createApplicationsMock() {
         return profile(person ?? notFound());
       },
       async myApplications(cursor) {
-        for (const post of mockRecruitmentPosts) projectPost(post);
+        for (const post of posts) projectPost(post);
         return page(applications.filter(own).map(shared), cursor);
       },
       async postApplications(postId, cursor) {
@@ -235,8 +256,11 @@ export function createApplicationsMock() {
         return shared(application);
       },
       async cvLink() { return notFound(); },
-      async myTeams(cursor) {
-        return page([...members.keys()].filter((teamId) => membership(teamId, userId)).map((teamId) => {
+      async myTeams(cursor, _signal, role) {
+        return page([...members.keys()].filter((teamId) => {
+          const current = membership(teamId, userId);
+          return current && (!role || current.role === role);
+        }).map((teamId) => {
           const { team, membership: current, conversationId } = teamFor(teamId, userId);
           return { team, membership: current, conversationId };
         }), cursor);
@@ -244,12 +268,91 @@ export function createApplicationsMock() {
       async team(teamId) { return teamFor(teamId, userId); },
       async managedPosts(teamId, cursor) {
         if (teamFor(teamId, userId).membership.role !== 'CAPTAIN') return forbidden();
-        return page(mockRecruitmentPosts.filter((item) => item.team.id === teamId).map((item) => {
-          const post = projectPost(item);
-          const received = applications.filter((app) => app.post.id === post.id);
-          return { ...post, hasApplications: received.length > 0,
-            pendingApplicationCount: received.filter((app) => app.status === 'PENDING').length };
-        }), cursor);
+        return page(posts.filter((item) => item.team.id === teamId).map(managed), cursor);
+      },
+      async publishPost(input, key) {
+        const requestKey = `${userId}:${key}`;
+        const payload = JSON.stringify(input);
+        const replay = publications.get(requestKey);
+        if (replay) {
+          if (replay.payload !== payload) conflict('IDEMPOTENCY_KEY_REUSED');
+          return managed(findPost(replay.postId));
+        }
+        const stamp = new Date().toISOString();
+        if (Date.parse(input.post.closesAt) <= Date.now()) throw new ApiError(422, 'VALIDATION_FAILED');
+        let team: Team['team'];
+        if ('teamId' in input) {
+          const current = teamFor(input.teamId, userId);
+          if (current.membership.role !== 'CAPTAIN') return forbidden();
+          if (!['VERIFIED', 'PENDING_VERIFICATION'].includes(current.team.competition.verificationStatus)) {
+            conflict('COMPETITION_NOT_RECRUITABLE');
+          }
+          if (input.post.slotsTotal > current.availableToPublish) conflict('TEAM_CAPACITY_EXCEEDED');
+          team = current.team;
+        } else {
+          const newTeam = input.newTeam;
+          let competition: CompetitionReference;
+          let proposedSource: string | undefined;
+          if ('competitionId' in newTeam) {
+            const verified = mockCompetitions.find((item) => item.id === newTeam.competitionId) ?? notFound();
+            if (newTeam.targetTeamSize < (verified.minTeamSize ?? 2) ||
+              newTeam.targetTeamSize > (verified.maxTeamSize ?? Infinity)) throw new ApiError(422, 'VALIDATION_FAILED');
+            competition = reference(verified);
+          } else {
+            const proposal = newTeam.competitionProposal;
+            const source = sourceKey(proposal.officialUrl);
+            const verified = mockCompetitions.find((item) => sourceKey(item.officialUrl) === source);
+            if (verified) throw new ApiError(409, 'COMPETITION_ALREADY_EXISTS', undefined, { kind: 'COMPETITION', id: verified.id });
+            proposedSource = source;
+            competition = proposals.get(source) ?? { id: id(), title: proposal.title, category: proposal.category,
+              coverImageUrl: null, verificationStatus: 'PENDING_VERIFICATION', reviewReason: null };
+          }
+          if (inCompetition(competition.id, userId)) conflict('ALREADY_IN_TEAM');
+          if (input.post.slotsTotal > newTeam.targetTeamSize - 1) conflict('TEAM_CAPACITY_EXCEEDED');
+          team = { id: id(), name: newTeam.name, targetTeamSize: newTeam.targetTeamSize, competition, confirmedMemberCount: 1 };
+          if (proposedSource) proposals.set(proposedSource, competition);
+          members.set(team.id, [{ id: id(), user, role: 'CAPTAIN', recruitedRole: null, joinedAt: stamp }]);
+          conversations.set(team.id, id());
+          for (const app of applications) {
+            if (own(app) && app.status === 'PENDING' && app.post.competition.id === competition.id) {
+              update(app, 'CLOSED', 'ALREADY_IN_TEAM');
+            }
+          }
+        }
+        const post: Post = { ...input.post, id: id(), team: { id: team.id, name: team.name }, captain: user,
+          competition: team.competition, confirmedMemberCount: team.confirmedMemberCount, targetTeamSize: team.targetTeamSize,
+          goal: input.post.goal ?? null, slotsFilled: 0, slotsRemaining: input.post.slotsTotal,
+          status: 'OPEN', moderationClosedReason: null, createdAt: stamp, updatedAt: stamp };
+        posts.unshift(post);
+        publications.set(requestKey, { payload, postId: post.id });
+        return managed(post);
+      },
+      async editPost(postId, input) {
+        const post = findPost(postId);
+        const current = managed(post);
+        const team = teamFor(post.team.id, userId);
+        if (team.membership.role !== 'CAPTAIN') return forbidden();
+        if (current.status !== 'OPEN') conflict('POST_NOT_OPEN');
+        if (current.hasApplications && (input.role !== undefined || input.slotsTotal !== undefined)) conflict('POST_FIELDS_LOCKED');
+        if (input.slotsTotal !== undefined && input.slotsTotal > team.availableToPublish + current.slotsRemaining) {
+          conflict('TEAM_CAPACITY_EXCEEDED');
+        }
+        if (input.closesAt && Date.parse(input.closesAt) <= Date.now()) throw new ApiError(422, 'VALIDATION_FAILED');
+        Object.assign(post, input, { updatedAt: new Date().toISOString() });
+        return managed(post);
+      },
+      async closePost(postId) {
+        const post = findPost(postId);
+        if (membership(post.team.id, userId)?.role !== 'CAPTAIN') return forbidden();
+        const current = managed(post);
+        if (current.status === 'CLOSED') return current;
+        if (current.status !== 'OPEN') conflict('POST_NOT_OPEN');
+        post.status = 'CLOSED';
+        post.updatedAt = new Date().toISOString();
+        for (const app of applications) {
+          if (app.post.id === postId && app.status === 'PENDING') update(app, 'CLOSED', 'POST_CLOSED');
+        }
+        return managed(post);
       },
       async removeMember(teamId, membershipId) {
         const previous = removed.get(membershipId);
@@ -262,7 +365,7 @@ export function createApplicationsMock() {
         removed.set(membershipId, { teamId, userId: target.user.id });
       },
       async messages(conversationId, cursor) {
-        const post = mockRecruitmentPosts.find((item) => conversations.get(item.team.id) === conversationId) ?? notFound();
+        const post = posts.find((item) => conversations.get(item.team.id) === conversationId) ?? notFound();
         teamFor(post.team.id, userId);
         return page([{ id: conversationId, conversationId, sender: post.captain,
           text: 'Chào mừng mọi người vào đội!', createdAt: post.createdAt }], cursor);
@@ -280,8 +383,9 @@ export function createApplicationsMock() {
       }
       return result;
     }
-    return { ...api, submit: (...args) => respond(api.submit(...args)), decide: (...args) => respond(api.decide(...args)) };
+    return { ...api, submit: (...args) => respond(api.submit(...args)), decide: (...args) => respond(api.decide(...args)),
+      publishPost: (...args) => respond(api.publishPost(...args)) };
   }
 
-  return { apiFor, projectPost, viewPost, loseNextResponse: () => { loseResponse = true; } };
+  return { apiFor, posts, projectPost, viewPost, loseNextResponse: () => { loseResponse = true; } };
 }

@@ -9,3 +9,5 @@ Codex rà lại hợp đồng MVP, sửa dữ liệu mẫu và thêm ca kiểm t
 Nhóm đã chọn React Native và MVVM. Người phụ trách cần ghi phần đã tự hiện thực, kết quả kiểm chứng APK và mức đóng góp cuối cùng theo mục 5 của Assignment 3 sau khi review PR.
 
 Trong issue #11, Codex nối lớp HTTP theo MVP, và viết dữ liệu mô phỏng cùng ca kiểm thử cho retry, tranh suất cuối và thu hồi quyền. Kết quả xác minh được ghi trong [README](README.md#ca-kiểm-thử-issue-11). Phiên đăng nhập và môi trường API nghiệp vụ thuộc phần bàn giao của nhóm.
+
+Trong issue #9, Codex đối chiếu prototype với OpenAPI, hiện thực form đăng tuyển và đề xuất, màn xem trước và quản lý vòng đời bài. Codex dùng các kiểu MVP trong lớp HTTP và mock dùng chung với Search, bổ sung ca kiểm tra giữ ID, retry, quyền trưởng đội và tranh suất. Bằng chứng kiểm thử nằm trong [README](README.md#ca-kiểm-thử-issue-9). Trung xác nhận phần triển khai và mức đóng góp cuối cùng khi review.

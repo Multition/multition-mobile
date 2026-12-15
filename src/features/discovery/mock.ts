@@ -45,7 +45,7 @@ const strategy: Competition = {
   officialUrl: 'https://example.org/competitions/brand-strategy-cup',
 };
 
-const competitions: Competition[] = [
+export const mockCompetitions: readonly Competition[] = [
   campus,
   hackathon,
   strategy,
@@ -84,7 +84,7 @@ const pending: CompetitionReference = {
   reviewReason: null,
 };
 
-function reference({ id, title, category, coverImageUrl, verificationStatus, reviewReason }: CompetitionReference): CompetitionReference {
+export function reference({ id, title, category, coverImageUrl, verificationStatus, reviewReason }: CompetitionReference): CompetitionReference {
   return { id, title, category, coverImageUrl, verificationStatus, reviewReason };
 }
 
@@ -206,13 +206,16 @@ function waitForMock(signal: AbortSignal) {
   });
 }
 
-export function createMockDiscoveryApi(projectPost: (post: RecruitmentPost) => RecruitmentPost = (post) => post): DiscoveryApi {
+export function createMockDiscoveryApi(
+  projectPost: (post: RecruitmentPost) => RecruitmentPost = (post) => post,
+  posts = mockRecruitmentPosts,
+): DiscoveryApi {
   return {
     async listCompetitions({ q = '', category, featured = false, cursor, limit = 20 }, signal) {
       await waitForMock(signal);
       const term = searchTerm(q, limit);
       const scope = JSON.stringify(['competitions', q.trim(), category ?? null, featured, limit]);
-      const items = competitions
+      const items = mockCompetitions
         .filter((item) => item.verificationStatus === 'VERIFIED' &&
           (!category || item.category === category) &&
           (!featured || item.featured) &&
@@ -224,7 +227,7 @@ export function createMockDiscoveryApi(projectPost: (post: RecruitmentPost) => R
     async getCompetition(id, signal) {
       await waitForMock(signal);
       const competitionId = validId(id);
-      const item = competitions.find((entry) => entry.id === competitionId && entry.verificationStatus === 'VERIFIED');
+      const item = mockCompetitions.find((entry) => entry.id === competitionId && entry.verificationStatus === 'VERIFIED');
       if (!item) throw new ApiError(404, 'NOT_FOUND');
       return item;
     },
@@ -232,11 +235,11 @@ export function createMockDiscoveryApi(projectPost: (post: RecruitmentPost) => R
       await waitForMock(signal);
       const term = searchTerm(q, limit);
       const id = competitionId === undefined ? undefined : validId(competitionId);
-      if (id && !competitions.some((item) => item.id === id && item.verificationStatus === 'VERIFIED')) {
+      if (id && !mockCompetitions.some((item) => item.id === id && item.verificationStatus === 'VERIFIED')) {
         throw new ApiError(404, 'NOT_FOUND');
       }
       const scope = JSON.stringify(['recruitment-posts', q.trim(), id ?? null, limit]);
-      const items = mockRecruitmentPosts.map(projectPost)
+      const items = posts.map(projectPost)
         .filter((item) => (!id || item.competition.id === id) &&
           (item.competition.verificationStatus === 'VERIFIED' || item.competition.verificationStatus === 'PENDING_VERIFICATION') &&
           item.status === 'OPEN' && item.slotsRemaining > 0 && Date.parse(item.closesAt) > Date.now() &&
@@ -247,7 +250,7 @@ export function createMockDiscoveryApi(projectPost: (post: RecruitmentPost) => R
     async getPost(id, signal) {
       await waitForMock(signal);
       const postId = validId(id);
-      const base = mockRecruitmentPosts.find((entry) => entry.id === postId);
+      const base = posts.find((entry) => entry.id === postId);
       if (!base) throw new ApiError(404, 'NOT_FOUND');
       const item = projectPost(base);
       const expired = item.status === 'OPEN' && Date.parse(item.closesAt) <= Date.now();

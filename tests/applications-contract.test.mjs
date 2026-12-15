@@ -146,3 +146,88 @@ test('expired access token refreshes once and preserves the submission request',
   assert.deepEqual(keys, [key, key]);
   assert.deepEqual(refreshes, [false, true]);
 });
+
+const recruitment = {
+  role: 'Mobile Developer', slotsTotal: 1, description: 'Triển khai luồng đăng tuyển.',
+  requiredSkills: ['React Native'], commitment: { mode: 'ONLINE', minHoursPerWeek: 4, maxHoursPerWeek: 6 },
+  closesAt: '2027-03-01T16:59:59.999Z',
+};
+
+test('publication replays after a lost response and shares a pending proposal across teams', async (t) => {
+  const { store, applicant, captain } = setup(t);
+  const proposal = { title: 'Sprint', organizerName: 'CLB', category: 'DESIGN',
+    officialUrl: 'https://example.org/sprint?year=2027#rules' };
+  const input = { newTeam: { name: 'Đội A', targetTeamSize: 3, competitionProposal: proposal }, post: recruitment };
+  const key = randomUUID();
+  store.loseNextResponse();
+  await assert.rejects(captain.publishPost(input, key), TypeError);
+  const first = await captain.publishPost(input, key);
+  const second = await applicant.publishPost({
+    ...input, newTeam: { ...input.newTeam, name: 'Đội B', competitionProposal: {
+      ...proposal, title: 'Tên khác', officialUrl: 'https://EXAMPLE.org:443/sprint?year=2027',
+    } },
+  }, randomUUID());
+  assert.equal(first.competition.verificationStatus, 'PENDING_VERIFICATION');
+  assert.equal(first.competition.id, second.competition.id);
+  assert.equal(second.competition.title, proposal.title);
+  assert.equal(store.posts.filter((post) => post.team.id === first.team.id).length, 1);
+  const { createMockDiscoveryApi } = await import('../src/features/discovery/mock.ts');
+  const discovery = createMockDiscoveryApi(store.projectPost, store.posts);
+  assert.equal((await discovery.listPosts({ q: 'Sprint' }, signal)).items[0].competition.id, first.competition.id);
+  assert.equal((await discovery.listCompetitions({ q: 'Sprint' }, signal)).items.length, 0);
+  await assert.rejects(captain.publishPost({
+    ...input, newTeam: { ...input.newTeam, competitionProposal: {
+      ...proposal, officialUrl: 'https://example.org/competitions/campus-design-challenge#links',
+    } },
+  }, randomUUID()), { code: 'COMPETITION_ALREADY_EXISTS', resource: { kind: 'COMPETITION', id: nova.competition.id } });
+});
+
+test('closing releases seats and closes pending applications while enforcing captain and edit locks', async (t) => {
+  const { captain, applicant } = setup(t);
+  const teamId = nova.team.id;
+  await assert.rejects(applicant.closePost(nova.id), { code: 'FORBIDDEN' });
+  await assert.rejects(captain.editPost(nova.id, { role: 'Developer' }), { code: 'POST_FIELDS_LOCKED' });
+  const application = await applicant.submit(nova.id, {}, randomUUID());
+  await assert.rejects(captain.publishPost({ teamId, post: recruitment }, randomUUID()), { code: 'TEAM_CAPACITY_EXCEEDED' });
+  assert.equal((await captain.editPost(nova.id, { goal: 'Gửi sản phẩm dự thi' })).goal, 'Gửi sản phẩm dự thi');
+  assert.equal((await captain.closePost(nova.id)).status, 'CLOSED');
+  assert.equal((await captain.closePost(nova.id)).status, 'CLOSED');
+  assert.equal((await applicant.application(application.id, signal)).closedReason, 'POST_CLOSED');
+  const [created, conflict] = await Promise.allSettled([
+    captain.publishPost({ teamId, post: recruitment }, randomUUID()),
+    captain.publishPost({ teamId, post: recruitment }, randomUUID()),
+  ]);
+  assert.equal(created.value.team.id, teamId);
+  assert.equal(created.value.competition.id, nova.competition.id);
+  assert.equal(conflict.reason.code, 'TEAM_CAPACITY_EXCEEDED');
+  assert.equal((await captain.team(teamId, signal)).availableToPublish, 0);
+});
+
+test('HTTP recruitment writes send MVP methods, captain scope and the publication retry key', async (t) => {
+  const key = randomUUID();
+  const create = { teamId: 'team/id', post: recruitment };
+  const edit = { goal: 'Nộp đúng hạn' };
+  const expected = [
+    ['GET', '/v1/me/teams?cursor=a%2B&role=CAPTAIN', undefined, null],
+    ['POST', '/v1/recruitment-posts', create, key, 409],
+    ['PATCH', '/v1/recruitment-posts/post%2Fid', edit, null],
+    ['POST', '/v1/recruitment-posts/post%2Fid/close', undefined, null],
+  ];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const request = new Request(url, init);
+    const [method, path, body, expectedKey, status = 200] = expected.shift();
+    assert.equal(request.method, method);
+    assert.equal(request.url.replace('http://localhost:4000', ''), path);
+    assert.equal(request.headers.get('Authorization'), 'Bearer test-session');
+    assert.equal(request.headers.get('Idempotency-Key'), expectedKey);
+    assert.deepEqual(request.body ? await request.json() : undefined, body);
+    if (status === 409) return Response.json({ code: 'TEAM_CAPACITY_EXCEEDED', requestId: 'recruitment-fixture' }, { status });
+    return Response.json({ id: 'post/id' }, { status });
+  });
+  const api = createApplicationsApi(() => 'test-session');
+  await api.myTeams('a+', signal, 'CAPTAIN');
+  await assert.rejects(api.publishPost(create, key), { status: 409, code: 'TEAM_CAPACITY_EXCEEDED', requestId: 'recruitment-fixture' });
+  await api.editPost('post/id', edit);
+  await api.closePost('post/id');
+  assert.equal(expected.length, 0);
+});

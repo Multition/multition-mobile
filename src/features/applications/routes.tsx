@@ -1,4 +1,5 @@
 import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { uuid } from 'expo-modules-core';
 
 import { MyApplicationsScreen, MyTeamsScreen, PersonalScreen, TrackedApplicationScreen } from './activity-screens';
 import { ApplyScreen } from './apply-screen';
@@ -101,7 +102,10 @@ export function TeamRoute() {
 
 export function ManagedPostsRoute() {
   const { teamId } = useLocalSearchParams();
-  return <ManagedPostsScreen teamId={single(teamId)} {...useActivityNavigation()} />;
+  const router = useRouter();
+  return <ManagedPostsScreen teamId={single(teamId)} {...useActivityNavigation()}
+    publish={(id) => router.navigate({ pathname: '/publish', params: { teamId: id, intent: uuid.v4() } })}
+    edit={(teamId, postId) => router.push({ pathname: '/activity/edit-post', params: { teamId, postId } })} />;
 }
 
 export function PostApplicationsRoute() {

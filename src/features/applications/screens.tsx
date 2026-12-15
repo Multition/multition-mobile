@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Badge, colors, formatDate, formatHours, MoreResults } from '@/features/discovery/ui';
+import { recruitmentError } from '@/features/recruitment/view-models';
 
 import { withdrawConfirmation } from './activity-screens';
 import type { Application, Decision, Membership } from './api';
@@ -217,23 +218,31 @@ export function TeamScreen({ id, back, goToActivity, openPosts, openChat }: Back
   </Page>;
 }
 
-export function ManagedPostsScreen({ teamId, back, openPost, openTeam, openChat }: Back & OpenTeam & {
+export function ManagedPostsScreen({ teamId, back, openPost, openTeam, openChat, publish, edit }: Back & OpenTeam & {
   teamId?: string; openPost: (id: string) => void; openChat: (id: string) => void;
+  publish: (teamId: string) => void; edit: (teamId: string, postId: string) => void;
 }) {
   const vm = useManagedPostsViewModel(teamId);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const result = vm.team.result;
   const data = result.status === 'ready' ? result.data : null;
   if (!data) return <Page title="Quản lý bài tuyển" back={back}>
     <LoadState query={vm.team} empty="Đội không còn khả dụng." />
   </Page>;
 
-  const { team, openReservedSeats } = data;
+  const { team, openReservedSeats, availableToPublish } = data;
+  if (data.membership.role !== 'CAPTAIN') return <Page title="Quản lý bài tuyển" back={back}>
+    <Notice error>Chỉ trưởng đội mới có quyền quản lý bài tuyển.</Notice>
+  </Page>;
   const pendingVerification = team.competition.verificationStatus === 'PENDING_VERIFICATION';
   const isFull = team.confirmedMemberCount >= team.targetTeamSize;
+  const canRecruit = pendingVerification || team.competition.verificationStatus === 'VERIFIED';
+  const postStatuses = { OPEN: 'Đang tuyển', CLOSED: 'Đã đóng tuyển', EXPIRED: 'Hết hạn', FILLED: 'Đã đủ suất' } as const;
 
   return <Page title={pendingVerification ? 'Quản lý bài tuyển' : `Quản lý ${team.name}`} back={back}>
     <Panel tint={!pendingVerification}>
-      {!pendingVerification && <Badge>{isFull ? 'Đã đủ thành viên' : openReservedSeats > 0 ? 'Đang tuyển' : 'Đội của bạn'}</Badge>}
+      {!pendingVerification && <Badge>{isFull ? 'Đã đủ thành viên' : openReservedSeats > 0 ? 'Đang tuyển'
+        : vm.posts.items.some((post) => post.status === 'CLOSED') ? 'Đã đóng tuyển' : 'Đội của bạn'}</Badge>}
       <Heading>{team.name}</Heading>
       <Body>{team.competition.title}</Body>
       {pendingVerification && <Badge tone="warning">Chờ xác minh</Badge>}
@@ -244,16 +253,33 @@ export function ManagedPostsScreen({ teamId, back, openPost, openTeam, openChat 
         <Metric value={`${team.confirmedMemberCount}/${team.targetTeamSize}`} label="Thành viên" />
         <Metric value={String(openReservedSeats)} label="Vị trí mở" />
       </View>}
-    <Label>Ứng viên</Label>
+    <Label>Bài tuyển</Label>
+    {vm.failure && <Notice error>{recruitmentError(vm.failure.cause)}</Notice>}
     <PageItems pages={vm.posts} empty="Đội chưa có bài tuyển.">
-      {(post) => <Row key={post.id} icon="document" title={vm.posts.items.length === 1 && !vm.posts.hasMore ? 'Xem ứng viên' : post.role}
-        subtitle={`${post.role} · ${post.pendingApplicationCount} hồ sơ chờ phản hồi`} menu
-        onPress={() => openPost(post.id)} />}
+      {(post) => <Panel key={post.id}>
+        <Badge tone={post.status === 'OPEN' ? 'accent' : 'neutral'}>{postStatuses[post.status]}</Badge>
+        <Label>{post.role}</Label>
+        <Row icon="document" title="Xem ứng viên" subtitle={`${post.pendingApplicationCount} hồ sơ chờ phản hồi`} menu
+          onPress={() => openPost(post.id)} />
+        {post.status === 'OPEN' && <>
+          <Button label="Chỉnh sửa bài tuyển" tone="secondary" disabled={vm.pending} onPress={() => edit(team.id, post.id)} />
+          <Button label="Đóng bài tuyển" tone="secondary" disabled={vm.pending} onPress={() => setConfirmation({
+            title: 'Đóng bài tuyển?', detail: 'Bài sẽ dừng nhận ứng viên. Các đơn đang chờ sẽ được đóng và các suất chưa lấp được trả về đội.',
+            label: 'Đóng tuyển', icon: 'document', danger: true,
+            run: () => { setConfirmation(null); void vm.close(post.id); },
+          })} />
+        </>}
+      </Panel>}
     </PageItems>
+    {canRecruit && <>
+      <Body>Còn {availableToPublish} suất có thể đăng.</Body>
+      <Button label="Đăng bài tuyển mới" disabled={availableToPublish < 1} onPress={() => publish(team.id)} />
+    </>}
     <Row menu icon="chat" title={`Nhóm chat ${team.name}`} subtitle="Trao đổi với thành viên đã xác nhận"
       onPress={() => openChat(team.id)} />
     <Row menu icon="people" title="Thành viên trong đội" subtitle="Quản lý đội hình hiện tại"
       onPress={() => openTeam(team.id)} />
+    <ConfirmSheet action={confirmation} pending={vm.pending} cancel={() => setConfirmation(null)} />
   </Page>;
 }
 
