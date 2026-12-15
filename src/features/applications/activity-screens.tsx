@@ -1,0 +1,181 @@
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { Badge, formatDate, formatHours } from '@/features/discovery/ui';
+
+import type { Application } from './api';
+import { useApplicationsSource } from './source';
+import {
+  Avatar, Body, Button, closedReasons, ConfirmSheet, type Confirmation, Failure, Heading, Label,
+  LoadState, Notice, Page, PageItems, Panel, palette, Row, Status, statuses,
+} from './ui';
+import {
+  useMyApplicationsViewModel, useMyProfileViewModel, useMyTeamsViewModel, usePostApplicationViewModel,
+} from './view-models';
+
+export function PersonalScreen({ myApplications, myTeams }: {
+  myApplications: () => void; myTeams: () => void;
+}) {
+  const me = useMyProfileViewModel();
+  const { demo } = useApplicationsSource();
+  const [armed, setArmed] = useState(false);
+  const profile = me.result.status === 'ready' ? me.result.data.profile : null;
+
+  return <Page title="Cá nhân">
+    {profile && <Panel>
+      <View style={styles.identity}>
+        <Avatar user={{ displayName: profile.data.displayName, avatarUrl: profile.avatarUrl }} />
+        <View style={styles.identityText}>
+          <Heading>{profile.data.displayName}</Heading>
+          {profile.data.school && <Body>{profile.data.school}</Body>}
+        </View>
+      </View>
+      <View style={styles.chips}>
+        {profile.data.desiredRole && <Badge tone="neutral">{profile.data.desiredRole}</Badge>}
+        {profile.data.availability && <Badge tone="neutral">{`${formatHours(profile.data.availability)}/tuần`}</Badge>}
+      </View>
+    </Panel>}
+    <View>
+      <Row menu icon="people" title="Đội & bài đăng của tôi" subtitle="Quản lý tuyển thành viên" onPress={myTeams} />
+      <Row menu icon="document" title="Ứng tuyển của tôi" subtitle="Theo dõi phản hồi từ các đội" onPress={myApplications} />
+    </View>
+    {demo && <Panel>
+      <Body>{`Dữ liệu mẫu · ${demo.captain ? 'Trưởng đội' : 'Ứng viên'}`}</Body>
+      <Button label={demo.captain ? 'Đổi sang ứng viên' : 'Đổi sang trưởng đội'} tone="secondary"
+        onPress={() => { demo.setCaptain(!demo.captain); setArmed(false); }} />
+      <Button label="Mô phỏng mất phản hồi lần gửi hoặc duyệt tới" tone="secondary"
+        onPress={() => { demo.loseNextResponse(); setArmed(true); }} />
+      {armed && <Body>Đã yêu cầu mô phỏng cho một lần ghi dữ liệu.</Body>}
+    </Panel>}
+  </Page>;
+}
+
+export function withdrawConfirmation(teamName: string, run: () => void): Confirmation {
+  return {
+    title: `Rút ứng tuyển ${teamName}?`,
+    detail: 'Trưởng đội sẽ không tiếp tục xem xét hồ sơ ứng tuyển này.',
+    label: 'Rút ứng tuyển',
+    icon: 'document',
+    danger: true,
+    run,
+  };
+}
+
+function ApplicationSummary({ application }: { application: Application }) {
+  if (application.closedReason) return <Body>{closedReasons[application.closedReason]}</Body>;
+  if (application.status === 'PENDING') return <Body>Hồ sơ đã gửi · Trưởng đội chưa phản hồi</Body>;
+  return <Body>{application.resolvedAt ? `Cập nhật ${formatDate(application.resolvedAt)}` : `Đã gửi ${formatDate(application.createdAt)}`}</Body>;
+}
+
+export function MyApplicationsScreen({ back, openApplication, openTracked, openTeam, openPost }: {
+  back: () => void;
+  openApplication: (id: string) => void; openTracked: (id: string) => void;
+  openTeam: (id: string) => void; openPost: (postId: string) => void;
+}) {
+  const vm = useMyApplicationsViewModel();
+  const [withdraw, setWithdraw] = useState<Application | null>(null);
+  return <Page title="Ứng tuyển của tôi" back={back} white>
+    <Failure failure={vm.failure} />
+    <PageItems pages={vm.applications} empty="Bạn chưa gửi đơn ứng tuyển.">
+      {(application) => {
+        const { team, role, competition } = application.post;
+        return <Panel key={application.id}>
+          <Status status={application.status} />
+          <Pressable accessibilityRole="button" onPress={() => {
+            const open = competition.verificationStatus === 'PENDING_VERIFICATION' ? openTracked : openApplication;
+            open(application.id);
+          }}>
+            <Label>{`${team.name} · ${role}`}</Label>
+          </Pressable>
+          <Body>{competition.title}</Body>
+          <ApplicationSummary application={application} />
+          <Button label={`Xem đội ${team.name}`} tone="secondary" onPress={() => {
+            if (application.status === 'ACCEPTED') openTeam(team.id);
+            else openPost(application.post.id);
+          }} />
+          {application.status === 'PENDING' &&
+            <Button label="Rút ứng tuyển" tone="secondary" disabled={vm.pending} onPress={() => setWithdraw(application)} />}
+        </Panel>;
+      }}
+    </PageItems>
+    <ConfirmSheet action={withdraw ? withdrawConfirmation(withdraw.post.team.name, () => {
+      setWithdraw(null);
+      void vm.withdraw(withdraw.id);
+    }) : null} pending={vm.pending} cancel={() => setWithdraw(null)} />
+  </Page>;
+}
+
+export function TrackedApplicationScreen({ id, back, home, openTeam }: {
+  id?: string; back: () => void; home: () => void; openTeam: (id: string) => void;
+}) {
+  const vm = usePostApplicationViewModel(id);
+  const me = useMyProfileViewModel();
+  const [confirm, setConfirm] = useState(false);
+  const application = vm.application.result.status === 'ready' ? vm.application.result.data : null;
+  if (!application) return <Page title="Ứng tuyển của tôi" back={back}>
+    <LoadState query={vm.application} empty="Không tìm thấy đơn." />
+  </Page>;
+
+  const { team, competition, role } = application.post;
+  const own = me.result.status === 'ready' && me.result.data.userId === application.applicant.id;
+  return <Page title="Ứng tuyển của tôi" back={back}>
+    <Panel>
+      <Heading>{team.name} · {role}</Heading>
+      <Body>{competition.title}</Body>
+      <Text style={styles.trackingStatus}>{application.status === 'PENDING' ? 'Đang chờ' : statuses[application.status]}</Text>
+    </Panel>
+    {application.closedReason && <Notice>{closedReasons[application.closedReason]}</Notice>}
+    <Failure failure={vm.failure} />
+    {own && application.status === 'PENDING' && <Button label="Rút đơn ứng tuyển" tone="secondary"
+      disabled={vm.pending} onPress={() => setConfirm(true)} />}
+    {application.status === 'ACCEPTED' && <Button label="Xem đội hình" onPress={() => openTeam(team.id)} />}
+    <Button label="Về trang chủ" tone="secondary" onPress={home} />
+    <ConfirmSheet action={confirm ? withdrawConfirmation(team.name, () => {
+      setConfirm(false);
+      void vm.withdraw();
+    }) : null} pending={vm.pending} cancel={() => setConfirm(false)} />
+  </Page>;
+}
+
+export function MyTeamsScreen({ back, openTeam, openManagement }: {
+  back: () => void; openTeam: (id: string) => void; openManagement: (id: string) => void;
+}) {
+  const teams = useMyTeamsViewModel();
+  return <Page title="Đội & bài đăng của tôi" back={back}>
+    <PageItems pages={teams} empty="Bạn chưa tham gia đội nào.">
+      {(item) => {
+        const captain = item.membership.role === 'CAPTAIN';
+        return <Row key={item.id} icon="people" title={item.team.name} subtitle={item.team.competition.title}
+          onPress={() => (captain ? openManagement : openTeam)(item.team.id)}>
+          <Badge>{captain ? 'Trưởng đội' : 'Thành viên'}</Badge>
+        </Row>;
+      }}
+    </PageItems>
+  </Page>;
+}
+
+export function PostApplicationActions({ applicationId, openApplication }: {
+  applicationId: string; openApplication: (id: string) => void;
+}) {
+  const vm = usePostApplicationViewModel(applicationId);
+  const [confirm, setConfirm] = useState(false);
+  const application = vm.application.result.status === 'ready' ? vm.application.result.data : null;
+  return <>
+    <Failure failure={vm.failure} />
+    <Button label="Xem đơn ứng tuyển" onPress={() => openApplication(applicationId)} />
+    {application?.status === 'WITHDRAWN' && <Body>Đã rút ứng tuyển.</Body>}
+    {application?.status === 'PENDING' && <Button label="Rút ứng tuyển" tone="secondary"
+      disabled={vm.pending} onPress={() => setConfirm(true)} />}
+    <ConfirmSheet action={confirm && application ? withdrawConfirmation(application.post.team.name, () => {
+      setConfirm(false);
+      void vm.withdraw();
+    }) : null} pending={vm.pending} cancel={() => setConfirm(false)} />
+  </>;
+}
+
+const styles = StyleSheet.create({
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  identityText: { flex: 1, gap: 2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  trackingStatus: { fontSize: 14, fontWeight: '600', color: palette.action },
+});

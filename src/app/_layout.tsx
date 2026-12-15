@@ -1,12 +1,12 @@
 import { Tabs } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
-import { DiscoveryProvider } from '@/features/discovery/source';
+import { ApplicationProviders } from '@/features/applications/source';
 import { colors, Icon } from '@/features/discovery/ui';
 
 export default function RootLayout() {
   return (
-    <DiscoveryProvider>
+    <ApplicationProviders>
       <StatusBar style="dark" />
       <Tabs initialRouteName="home" screenOptions={{
         headerShown: false,
@@ -23,9 +23,13 @@ export default function RootLayout() {
           title: 'Tìm kiếm',
           tabBarIcon: ({ color }) => <Icon name="search" color={color} />,
         }} />
+        <Tabs.Screen name="activity" options={{
+          title: 'Cá nhân',
+          tabBarIcon: ({ color }) => <Icon name="activity" color={color} />,
+        }} />
         <Tabs.Screen name="index" options={{ href: null }} />
         <Tabs.Screen name="+not-found" options={{ href: null }} />
       </Tabs>
-    </DiscoveryProvider>
+    </ApplicationProviders>
   );
 }

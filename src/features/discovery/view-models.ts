@@ -4,7 +4,7 @@ import { Linking } from 'react-native';
 import { ApiError } from '@/lib/api';
 
 import type { Category } from './api';
-import { usePages, useResource } from './queries';
+import { usePages, useRefreshOnFocus, useResource } from './queries';
 import { useDiscoveryApi } from './source';
 
 export function useHomeViewModel() {
@@ -84,5 +84,7 @@ export function useRecruitmentViewModel(id: string | undefined) {
     return api.getPost(id, signal);
   }, [api, id]);
 
-  return useResource(load);
+  const post = useResource(load);
+  useRefreshOnFocus(post.retry);
+  return post;
 }

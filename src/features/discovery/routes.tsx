@@ -1,11 +1,15 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 
+import { PostApplicationActions } from '@/features/applications/activity-screens';
+
 import { CompetitionScreen, RecruitmentScreen } from './detail-screens';
 
 type DiscoveryTab = 'home' | 'search';
 
 export function DiscoveryStack() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return <Stack screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="apply" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
+  </Stack>;
 }
 
 export function useDiscoveryNavigation(tab: DiscoveryTab) {
@@ -35,8 +39,14 @@ export function CompetitionRoute({ tab }: { tab: DiscoveryTab }) {
 
 export function RecruitmentRoute({ tab }: { tab: DiscoveryTab }) {
   const { postId } = useLocalSearchParams();
+  const router = useRouter();
   const { goBack } = useDiscoveryNavigation(tab);
   const id = typeof postId === 'string' ? postId : undefined;
 
-  return <RecruitmentScreen id={id} goBack={goBack} />;
+  return <RecruitmentScreen id={id} goBack={goBack}
+    apply={(postId, draft) => router.push({ pathname: `/${tab}/apply`, params: { postId, draft: draft ? '1' : undefined } })}
+    applicationActions={(applicationId, verificationPending) => <PostApplicationActions key={applicationId}
+      applicationId={applicationId} openApplication={(id) => router.navigate({
+        pathname: verificationPending ? '/activity/tracked-application' : '/activity/application', params: { id },
+      })} />} />;
 }

@@ -14,19 +14,30 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code?: Problem['code'];
   readonly requestId?: string;
+  readonly resource?: Problem['resource'];
+  readonly retryAt?: number;
 
-  constructor(status: number, code?: Problem['code'], requestId?: string) {
+  constructor(status: number, code?: Problem['code'], requestId?: string, resource?: Problem['resource'], retryAt?: number) {
     super(`Multition API returned ${status}`);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.resource = resource;
+    this.retryAt = retryAt;
   }
 }
 
-export async function getApiJson<T>(
+type RequestOptions = { query?: Query; signal?: AbortSignal; accessToken?: string | null };
+export type GetAccessToken = (forceRefresh?: boolean) => string | null | Promise<string | null>;
+
+export function getApiJson<T>(path: string, options?: RequestOptions) {
+  return requestApiJson<T>(path, options);
+}
+
+export async function requestApiJson<T>(
   path: string,
-  options: { query?: Query; signal?: AbortSignal; accessToken?: string | null } = {},
+  options: RequestOptions & { method?: 'POST' | 'DELETE' | 'PUT'; body?: object; idempotencyKey?: string } = {},
 ): Promise<T> {
   if (!apiUrl) throw new Error('EXPO_PUBLIC_API_URL is required for the release build');
 
@@ -38,6 +49,8 @@ export async function getApiJson<T>(
   const url = `${apiUrl.replace(/\/+$/, '')}${path}${search ? `?${search}` : ''}`;
   const headers = new Headers({ Accept: 'application/json, application/problem+json' });
   if (options.accessToken) headers.set('Authorization', `Bearer ${options.accessToken}`);
+  if (options.body) headers.set('Content-Type', 'application/json');
+  if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey);
 
   const request = new AbortController();
   const abort = () => request.abort();
@@ -46,11 +59,21 @@ export async function getApiJson<T>(
   const timeout = setTimeout(abort, 12_000);
 
   try {
-    const response = await fetch(url, { headers, signal: request.signal });
+    const response = await fetch(url, {
+      method: options.method ?? 'GET',
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      headers,
+      signal: request.signal,
+    });
     if (!response.ok) {
       const problem: Partial<Problem> | null = await response.json().catch(() => null);
-      throw new ApiError(response.status, problem?.code, problem?.requestId);
+      const retryAfter = response.headers.get('Retry-After');
+      const retryAt = retryAfter === null ? undefined : /^\d+$/.test(retryAfter)
+        ? Date.now() + Number(retryAfter) * 1000
+        : Date.parse(retryAfter);
+      throw new ApiError(response.status, problem?.code, problem?.requestId, problem?.resource, retryAt);
     }
+    if (response.status === 204) return undefined as T;
     return await response.json() as T;
   } finally {
     clearTimeout(timeout);

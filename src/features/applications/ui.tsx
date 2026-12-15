@@ -1,0 +1,224 @@
+import { Image } from 'expo-image';
+import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Badge, colors, Icon, MoreResults, QueryState } from '@/features/discovery/ui';
+
+import type { Application, User } from './api';
+import { actionError } from './view-models';
+
+export const palette = {
+  action: '#337778', surface: '#F3F4EE', outline: '#E1E4DD', red: '#A74540', ink: '#192739',
+};
+
+export const statuses: Record<Application['status'], string> = {
+  PENDING: 'Chờ phản hồi',
+  ACCEPTED: 'Đã chấp nhận',
+  REJECTED: 'Đã từ chối',
+  WITHDRAWN: 'Đã rút đơn',
+  CLOSED: 'Đơn đã đóng',
+};
+
+export const closedReasons: Record<NonNullable<Application['closedReason']>, string> = {
+  POST_CLOSED: 'Bài tuyển đã đóng.',
+  POST_EXPIRED: 'Bài tuyển đã hết hạn.',
+  POST_FILLED: 'Bài tuyển đã đủ người.',
+  ALREADY_IN_TEAM: 'Ứng viên đã có đội trong cuộc thi này.',
+  COMPETITION_REJECTED: 'Đề xuất cuộc thi đã bị từ chối.',
+  COMPETITION_MERGE_CONFLICT: 'Bài tuyển đã đóng sau khi gộp cuộc thi.',
+};
+
+export function Page({ title, back, footer, white, children }: PropsWithChildren<{
+  title: string; back?: () => void; footer?: ReactNode; white?: boolean;
+}>) {
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
+      <View style={styles.header}>
+        {back && <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={back} style={styles.back}>
+          <Icon name="back" size={18} />
+        </Pressable>}
+        <Text accessibilityRole="header" style={[styles.headerText, !back && styles.rootTitle]}>{title}</Text>
+      </View>
+      <ScrollView style={[styles.page, white && styles.white]} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.content}>
+        {children}
+      </ScrollView>
+      {footer && <View style={styles.footer}>{footer}</View>}
+    </SafeAreaView>
+  );
+}
+
+export function Panel({ children, tint }: PropsWithChildren<{ tint?: boolean }>) {
+  return <View style={[styles.panel, tint && styles.tint]}>{children}</View>;
+}
+
+export function Heading({ children }: PropsWithChildren) {
+  return <Text accessibilityRole="header" style={styles.heading}>{children}</Text>;
+}
+
+export function Label({ children }: PropsWithChildren) {
+  return <Text style={styles.label}>{children}</Text>;
+}
+
+export function Avatar({ user }: { user: Pick<User, 'displayName' | 'avatarUrl'> }) {
+  const initials = user.displayName.trim().split(/\s+/).slice(-2).map((name) => Array.from(name)[0]).join('');
+  return <View aria-hidden style={styles.avatar}>
+    <Text style={styles.initials}>{initials.toLocaleUpperCase('vi')}</Text>
+    {user.avatarUrl && <Image source={user.avatarUrl} contentFit="cover" style={StyleSheet.absoluteFill} />}
+  </View>;
+}
+
+type IconName = ComponentProps<typeof Icon>['name'];
+
+export function TileIcon({ icon, danger }: { icon: IconName; danger?: boolean }) {
+  return <View aria-hidden style={[styles.tile, danger && styles.dangerTile]}>
+    <Icon name={icon} size={23} color={palette.action} />
+  </View>;
+}
+
+export function Body({ children }: PropsWithChildren) {
+  return <Text style={styles.body}>{children}</Text>;
+}
+
+export function Notice({ children, error = false, title }: PropsWithChildren<{ error?: boolean; title?: string }>) {
+  return (
+    <View style={error ? styles.error : styles.notice} accessibilityLiveRegion="polite">
+      {title && <Text style={styles.noticeTitle}>{title}</Text>}
+      <Text style={[styles.body, error && styles.errorText]}>{children}</Text>
+    </View>
+  );
+}
+
+export function Failure({ failure }: { failure?: { cause: unknown } }) {
+  return failure ? <Notice error>{actionError(failure.cause)}</Notice> : null;
+}
+
+export function Button({ label, onPress, disabled = false, tone = 'primary' }: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  tone?: 'primary' | 'secondary' | 'danger' | 'plain';
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled }} onPress={onPress} disabled={disabled}
+      style={({ pressed }) => [styles.button, styles[tone], (pressed || disabled) && styles.dim]}>
+      <Text style={[styles.buttonText, tone === 'secondary' && styles.secondaryText, tone === 'plain' && styles.plainText]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Status({ status }: { status: Application['status'] }) {
+  return <Badge tone={status === 'PENDING' ? 'warning' : status === 'ACCEPTED' ? undefined : 'neutral'}>{statuses[status]}</Badge>;
+}
+
+export function Row({ title, subtitle, onPress, icon, menu, children }: PropsWithChildren<{
+  title: string; subtitle?: string; onPress?: () => void; icon?: IconName; menu?: boolean;
+}>) {
+  const body = <>{icon && <TileIcon icon={icon} />}<View style={styles.rowText}>
+    <Text style={styles.rowTitle}>{title}</Text>
+    {subtitle && <Body>{subtitle}</Body>}
+    {children}
+  </View>{onPress && <Icon name="chevron" size={16} color={colors.muted} />}</>;
+
+  return onPress
+    ? <Pressable accessibilityRole="button" onPress={onPress}
+      style={({ pressed }) => [styles.row, menu && styles.menuRow, pressed && styles.dim]}>{body}</Pressable>
+    : <View style={styles.row}>{body}</View>;
+}
+
+export function LoadState({ query, empty }: {
+  query: { result: { status: 'loading' | 'ready' | 'error'; error?: unknown }; retry: () => void };
+  empty: string;
+}) {
+  return <QueryState status={query.result.status} error={query.result.error} retry={query.retry} empty={empty} />;
+}
+
+export function PageItems<T>({ pages, empty, children }: {
+  pages: Parameters<typeof LoadState>[0]['query'] & Parameters<typeof MoreResults>[0] & { items: T[] };
+  empty: string;
+  children: (item: T) => React.ReactNode;
+}) {
+  if (!pages.items.length) return <LoadState query={pages} empty={empty} />;
+  return <>{pages.items.map(children)}<MoreResults {...pages} /></>;
+}
+
+export type Confirmation = {
+  title: string; detail: string; label: string; icon?: IconName; danger?: boolean; disabled?: boolean; run: () => void;
+};
+
+export function Dialog({ title, detail, icon = 'people', danger, children }: PropsWithChildren<{
+  title?: string; detail?: string; icon?: IconName; danger?: boolean;
+}>) {
+  return <View style={styles.scrim}>
+    <View accessibilityViewIsModal style={styles.sheet}>
+      {title && <>
+        <TileIcon icon={icon} danger={danger} />
+        <Text accessibilityRole="header" style={styles.dialogTitle}>{title}</Text>
+      </>}
+      {detail && <ScrollView style={styles.sheetDetail}><Body>{detail}</Body></ScrollView>}
+      {children}
+    </View>
+  </View>;
+}
+
+export function ConfirmSheet({ action, cancel, pending }: {
+  action: Confirmation | null; cancel: () => void; pending: boolean;
+}) {
+  if (!action) return null;
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={pending ? undefined : cancel}>
+      <Dialog title={action.title} detail={action.detail} icon={action.icon} danger={action.danger}>
+        <Button label={action.label} onPress={action.run} tone={action.danger ? 'danger' : 'primary'}
+          disabled={pending || action.disabled} />
+        <Button label="Hủy" onPress={cancel} tone="plain" disabled={pending} />
+      </Dialog>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.paper },
+  page: { flex: 1, backgroundColor: palette.surface },
+  white: { backgroundColor: colors.paper },
+  content: { paddingHorizontal: 24, paddingVertical: 16, paddingBottom: 28, gap: 14 },
+  footer: { paddingHorizontal: 24, paddingVertical: 10, borderTopWidth: 1, borderTopColor: palette.outline },
+  header: { flexDirection: 'row', alignItems: 'center', minHeight: 56, backgroundColor: colors.paper, paddingHorizontal: 24, gap: 8 },
+  headerText: { color: palette.ink, fontSize: 16, fontWeight: '700', flex: 1 },
+  rootTitle: { fontSize: 26, fontWeight: '800' },
+  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  panel: { gap: 8, padding: 14, backgroundColor: colors.paper, borderColor: palette.outline, borderWidth: 1, borderRadius: 14 },
+  tint: { backgroundColor: colors.mint },
+  heading: { fontSize: 19, lineHeight: 24, fontWeight: '800', color: palette.ink },
+  label: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: palette.ink },
+  body: { fontSize: 14, lineHeight: 20, color: colors.muted },
+  tile: { width: 48, height: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.mint },
+  dangerTile: { backgroundColor: '#F8EDEC' },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.mint, alignItems: 'center',
+    justifyContent: 'center', overflow: 'hidden' },
+  initials: { color: palette.action, fontWeight: '700', fontSize: 14 },
+  notice: { padding: 14, backgroundColor: colors.amberSurface, borderRadius: 12 },
+  noticeTitle: { color: colors.amber, fontWeight: '700', fontSize: 14, marginBottom: 4 },
+  error: { padding: 14, backgroundColor: '#F8EDEC', borderRadius: 12 },
+  errorText: { color: palette.red },
+  button: { minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: 12, borderRadius: 12, borderWidth: 1 },
+  primary: { backgroundColor: palette.action, borderColor: palette.action },
+  secondary: { backgroundColor: colors.paper, borderColor: palette.outline },
+  danger: { backgroundColor: palette.red, borderColor: palette.red },
+  plain: { borderColor: 'transparent', minHeight: 44 },
+  plainText: { color: colors.muted, fontSize: 13 },
+  buttonText: { fontSize: 15, lineHeight: 21, fontWeight: '600', color: colors.paper, textAlign: 'center' },
+  secondaryText: { color: palette.action },
+  dim: { opacity: 0.65 },
+  row: { padding: 15, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.paper,
+    borderWidth: 1, borderColor: palette.outline, borderRadius: 14 },
+  menuRow: { borderWidth: 0, borderBottomWidth: 1, borderRadius: 0, paddingHorizontal: 0, paddingVertical: 10,
+    backgroundColor: 'transparent' },
+  rowText: { flex: 1, gap: 6 },
+  rowTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: palette.ink },
+  scrim: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, backgroundColor: '#17263866' },
+  sheet: { width: '100%', maxWidth: 327, maxHeight: '90%', padding: 24, gap: 12, borderRadius: 24,
+    backgroundColor: colors.paper, elevation: 5, shadowColor: '#192739', shadowOpacity: 0.12, shadowRadius: 18 },
+  dialogTitle: { color: palette.ink, fontSize: 18, lineHeight: 24, fontWeight: '800' },
+  sheetDetail: { flexGrow: 0, flexShrink: 1 },
+});

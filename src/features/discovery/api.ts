@@ -1,4 +1,4 @@
-import { getApiJson } from '@/lib/api';
+import { getApiJson, type GetAccessToken } from '@/lib/api';
 import type { components, operations, paths } from '@/types/generated/mvp-v1';
 
 type Schemas = components['schemas'];
@@ -19,8 +19,6 @@ export type DiscoveryApi = {
   listPosts(query: RecruitmentQuery, signal: AbortSignal): Promise<Schemas['RecruitmentPostPage']>;
   getPost(id: RecruitmentPost['id'], signal: AbortSignal): Promise<RecruitmentPostDetail>;
 };
-
-export type GetAccessToken = () => string | null | Promise<string | null>;
 
 const competitionsPath = '/v1/competitions' satisfies keyof paths;
 const postsPath = '/v1/recruitment-posts' satisfies keyof paths;

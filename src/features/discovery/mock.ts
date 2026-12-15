@@ -115,7 +115,7 @@ const nova: RecruitmentPost = {
   updatedAt: '2026-12-12T02:00:00Z',
 };
 
-const posts: RecruitmentPost[] = [
+export const mockRecruitmentPosts: readonly RecruitmentPost[] = [
   nova,
   {
     ...nova,
@@ -206,55 +206,60 @@ function waitForMock(signal: AbortSignal) {
   });
 }
 
-export const mockDiscoveryApi: DiscoveryApi = {
-  async listCompetitions({ q = '', category, featured = false, cursor, limit = 20 }, signal) {
-    await waitForMock(signal);
-    const term = searchTerm(q, limit);
-    const scope = JSON.stringify(['competitions', q.trim(), category ?? null, featured, limit]);
-    const items = competitions
-      .filter((item) => item.verificationStatus === 'VERIFIED' &&
-        (!category || item.category === category) &&
-        (!featured || item.featured) &&
-        matches(term, item.title, item.organizerName))
-      .sort((a, b) => deadline(a) - deadline(b) || a.id.localeCompare(b.id));
-    const result = page(items, scope, cursor, limit);
-    return { ...result, items: result.items.map(summary) };
-  },
-  async getCompetition(id, signal) {
-    await waitForMock(signal);
-    const competitionId = validId(id);
-    const item = competitions.find((entry) => entry.id === competitionId && entry.verificationStatus === 'VERIFIED');
-    if (!item) throw new ApiError(404, 'NOT_FOUND');
-    return item;
-  },
-  async listPosts({ q = '', competitionId, cursor, limit = 20 }, signal) {
-    await waitForMock(signal);
-    const term = searchTerm(q, limit);
-    const id = competitionId === undefined ? undefined : validId(competitionId);
-    if (id && !competitions.some((item) => item.id === id && item.verificationStatus === 'VERIFIED')) {
-      throw new ApiError(404, 'NOT_FOUND');
-    }
-    const scope = JSON.stringify(['recruitment-posts', q.trim(), id ?? null, limit]);
-    const items = posts
-      .filter((item) => (!id || item.competition.id === id) &&
-        (item.competition.verificationStatus === 'VERIFIED' || item.competition.verificationStatus === 'PENDING_VERIFICATION') &&
-        item.status === 'OPEN' && item.slotsRemaining > 0 && Date.parse(item.closesAt) > Date.now() &&
-        matches(term, item.team.name, item.role, item.competition.title, ...item.requiredSkills))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
-    return page(items, scope, cursor, limit);
-  },
-  async getPost(id, signal) {
-    await waitForMock(signal);
-    const postId = validId(id);
-    const item = posts.find((entry) => entry.id === postId);
-    if (!item) throw new ApiError(404, 'NOT_FOUND');
-    const expired = item.status === 'OPEN' && Date.parse(item.closesAt) <= Date.now();
-    const status = expired ? 'EXPIRED' : item.status;
-    return {
-      ...item,
-      status,
-      slotsRemaining: status === 'OPEN' ? item.slotsRemaining : 0,
-      viewer: { applicationId: null, applyBlockedReason: status === 'OPEN' ? null : 'POST_NOT_OPEN' },
-    };
-  },
-};
+export function createMockDiscoveryApi(projectPost: (post: RecruitmentPost) => RecruitmentPost = (post) => post): DiscoveryApi {
+  return {
+    async listCompetitions({ q = '', category, featured = false, cursor, limit = 20 }, signal) {
+      await waitForMock(signal);
+      const term = searchTerm(q, limit);
+      const scope = JSON.stringify(['competitions', q.trim(), category ?? null, featured, limit]);
+      const items = competitions
+        .filter((item) => item.verificationStatus === 'VERIFIED' &&
+          (!category || item.category === category) &&
+          (!featured || item.featured) &&
+          matches(term, item.title, item.organizerName))
+        .sort((a, b) => deadline(a) - deadline(b) || a.id.localeCompare(b.id));
+      const result = page(items, scope, cursor, limit);
+      return { ...result, items: result.items.map(summary) };
+    },
+    async getCompetition(id, signal) {
+      await waitForMock(signal);
+      const competitionId = validId(id);
+      const item = competitions.find((entry) => entry.id === competitionId && entry.verificationStatus === 'VERIFIED');
+      if (!item) throw new ApiError(404, 'NOT_FOUND');
+      return item;
+    },
+    async listPosts({ q = '', competitionId, cursor, limit = 20 }, signal) {
+      await waitForMock(signal);
+      const term = searchTerm(q, limit);
+      const id = competitionId === undefined ? undefined : validId(competitionId);
+      if (id && !competitions.some((item) => item.id === id && item.verificationStatus === 'VERIFIED')) {
+        throw new ApiError(404, 'NOT_FOUND');
+      }
+      const scope = JSON.stringify(['recruitment-posts', q.trim(), id ?? null, limit]);
+      const items = mockRecruitmentPosts.map(projectPost)
+        .filter((item) => (!id || item.competition.id === id) &&
+          (item.competition.verificationStatus === 'VERIFIED' || item.competition.verificationStatus === 'PENDING_VERIFICATION') &&
+          item.status === 'OPEN' && item.slotsRemaining > 0 && Date.parse(item.closesAt) > Date.now() &&
+          matches(term, item.team.name, item.role, item.competition.title, ...item.requiredSkills))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+      return page(items, scope, cursor, limit);
+    },
+    async getPost(id, signal) {
+      await waitForMock(signal);
+      const postId = validId(id);
+      const base = mockRecruitmentPosts.find((entry) => entry.id === postId);
+      if (!base) throw new ApiError(404, 'NOT_FOUND');
+      const item = projectPost(base);
+      const expired = item.status === 'OPEN' && Date.parse(item.closesAt) <= Date.now();
+      const status = expired ? 'EXPIRED' : item.status;
+      return {
+        ...item,
+        status,
+        slotsRemaining: status === 'OPEN' ? item.slotsRemaining : 0,
+        viewer: { applicationId: null, applyBlockedReason: status === 'OPEN' ? null : 'POST_NOT_OPEN' },
+      };
+    },
+  };
+}
+
+export const mockDiscoveryApi = createMockDiscoveryApi();

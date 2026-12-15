@@ -1,7 +1,9 @@
 import { Image } from 'expo-image';
-import type { PropsWithChildren } from 'react';
+import type { PropsWithChildren, ReactNode } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Body, Button, Heading, Label, Page, Panel } from '@/features/applications/ui';
 
 import type { Competition, RecruitmentPost, RecruitmentPostDetail } from './api';
 import {
@@ -165,7 +167,12 @@ const verificationLabels = {
   MERGED: 'Cuộc thi đã được gộp',
 } as const;
 
-export function RecruitmentScreen({ id, goBack }: { id?: string; goBack: () => void }) {
+export function RecruitmentScreen({ id, goBack, apply, applicationActions }: {
+  id?: string;
+  goBack: () => void;
+  apply: (postId: string, draft?: boolean) => void;
+  applicationActions: (applicationId: string, verificationPending: boolean) => ReactNode;
+}) {
   const { result, retry } = useRecruitmentViewModel(id);
 
   if (result.status !== 'ready') {
@@ -180,12 +187,40 @@ export function RecruitmentScreen({ id, goBack }: { id?: string; goBack: () => v
 
   const post = result.data;
   const verification = post.competition.verificationStatus;
+  const { applicationId, applyBlockedReason } = post.viewer;
+  const canApply = post.status === 'OPEN' && !applyBlockedReason;
+  const verificationPending = verification === 'PENDING_VERIFICATION';
+  const footer = applicationId ? applicationActions(applicationId, verificationPending)
+    : <Button label={canApply ? verificationPending ? 'Ứng tuyển' : 'Ứng tuyển vào đội' : applyBlockedReason === 'ALREADY_IN_TEAM'
+      ? 'Bạn đã có đội trong cuộc thi này' : 'Bài tuyển đã dừng nhận đơn'} disabled={!canApply}
+      onPress={() => apply(post.id, verificationPending)} />;
+
+  if (verificationPending) {
+    return <Page title="Bài tuyển" back={goBack} footer={footer}>
+      <Panel>
+        <Heading>{post.team.name} tuyển {post.role}</Heading>
+        <Body>{post.competition.title}</Body>
+        <Badge tone="warning">Cuộc thi chưa xác minh</Badge>
+      </Panel>
+      <Panel>
+        <Label>{`${post.slotsRemaining} vị trí · ${post.role}`}</Label>
+        {!!post.requiredSkills.length && <Body>{post.requiredSkills.join(' · ')}</Body>}
+        <Body>{`${modes[post.commitment.mode]} · ${formatHours(post.commitment)}/tuần`}</Body>
+        <Body>{`Nhận đơn đến ${formatDate(post.closesAt)}`}</Body>
+      </Panel>
+      <Panel>
+        <Label>Mục tiêu của đội</Label>
+        <Body>{post.goal || post.description}</Body>
+        {post.goal && post.description !== post.goal && <Body>{post.description}</Body>}
+      </Panel>
+    </Page>;
+  }
 
   return (
     <DetailFrame title={`Đội ${post.team.name}`} goBack={goBack}>
       <ScrollView style={styles.recruitmentScroll} contentContainerStyle={styles.recruitmentContent}>
         <View style={styles.banner}>
-          <Cover url={post.competition.coverImageUrl} category={post.competition.category} size="banner" />
+          <Cover url={post.competition.coverImageUrl} category={post.competition.category} size="recruitment" />
         </View>
         <View style={styles.badges}>
           <Badge>
@@ -223,24 +258,10 @@ export function RecruitmentScreen({ id, goBack }: { id?: string; goBack: () => v
           </View>
         </View>
         <Text style={styles.cardMeta}><Text style={styles.strong}>Hạn tuyển </Text>{formatDate(post.closesAt)}</Text>
-        <RecruitmentAction label="Trao đổi với trưởng đội" />
+        {canApply && <Button label="Thêm lời nhắn hoặc CV" tone="plain" onPress={() => apply(post.id, true)} />}
       </ScrollView>
-      <View style={styles.recruitmentFooter}>
-        <RecruitmentAction label="Ứng tuyển vào đội" primary />
-      </View>
+      <View style={styles.recruitmentFooter}>{footer}</View>
     </DetailFrame>
-  );
-}
-
-function RecruitmentAction({ label, primary = false }: { label: string; primary?: boolean }) {
-  return (
-    <Pressable accessibilityRole="button" disabled
-      style={[styles.recruitmentAction, primary && styles.recruitmentActionPrimary]}
-    >
-      <Text style={[styles.recruitmentActionText, primary && styles.recruitmentActionTextPrimary]}>
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -425,7 +446,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   recruitmentContent: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 24,
     paddingTop: 10,
     paddingBottom: 20,
     gap: 16,
@@ -446,31 +467,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paper,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    paddingHorizontal: 14,
+    paddingHorizontal: 24,
     paddingVertical: 12,
-  },
-  recruitmentAction: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 52,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-  },
-  recruitmentActionPrimary: {
-    backgroundColor: colors.teal,
-    borderColor: colors.teal,
-  },
-  recruitmentActionText: {
-    fontSize: 16,
-    lineHeight: 22,
-    textAlign: 'center',
-    color: colors.teal,
-    fontWeight: '700',
-  },
-  recruitmentActionTextPrimary: {
-    color: colors.paper,
+    gap: 8,
   },
 });

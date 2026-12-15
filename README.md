@@ -92,3 +92,36 @@ Sau build tương tác đầu tiên, lưu `EXPO_TOKEN` trong GitHub Actions Secr
 Tăng `version` và `android.versionCode` khi phát hành. Kiểm tra tải, cài và dùng bằng mạng ngoài trên Android 13 (API 33), rồi ghi APK và commit tương ứng vào GitHub Release.
 
 [Kiến trúc và kế hoạch Assignment 3](https://github.com/Multition/multition-docs/blob/main/architecture/assignment-3.md)
+
+## Ca kiểm thử issue #11
+
+Ở bản phát triển, đặt `EXPO_PUBLIC_DISCOVERY_SOURCE=mock` và mở **Cá nhân**. Mặc định app dùng tài khoản mẫu Nguyễn An. Nút **Đổi sang trưởng đội** chuyển sang Minh Anh, trưởng đội Nova, Byte Builders và Spark. Hai tài khoản dùng chung bộ đơn và đội hình trong phiên chạy. Tải lại app để khởi tạo lại dữ liệu mẫu.
+
+| Ca | Thao tác và kết quả cần thấy |
+| --- | --- |
+| Nộp và theo dõi | Tìm bài Nova hoặc Studio 24, chọn **Ứng tuyển vào đội** để mở hộp thoại gửi. Dùng **Thêm lời nhắn hoặc CV** trên bài nếu có nội dung bổ sung. Hộp thoại thành công có **Xem ứng tuyển của tôi** và **Về Trang chủ**. |
+| Rút đơn | Trên bài tuyển hoặc **Ứng tuyển của tôi**, chọn **Rút ứng tuyển** và xác nhận. Đơn chuyển sang **Đã rút đơn** và vẫn hiện trong lịch sử. |
+| Xét đơn | Đổi sang trưởng đội, vào **Đội & bài đăng của tôi → Nova → Xem ứng viên**. Mở một đơn để xem lời nhắn, hồ sơ và quyền xem CV. Xác nhận ứng viên đưa app về màn quản lý với đội hình đã cập nhật. Trong **Đã xử lý**, các đơn còn lại của bài hiện lý do **Bài tuyển đã đủ người**. |
+| Cuộc thi chờ xác minh | Ứng viên gửi đơn từ màn của Spark và mở thẻ theo dõi riêng từ hộp thoại xác nhận. Trưởng đội vào bài Spark, thấy lý do chờ xác minh, nút chấp nhận bị khóa và vẫn có thể từ chối. |
+| Mất phản hồi | Bật **Mô phỏng mất phản hồi lần gửi hoặc duyệt tới** ở tab **Cá nhân**. Gửi đơn hoặc chấp nhận, rồi bấm thử lại. Chỉ có một đơn hoặc một lượt gia nhập đội. |
+| Xem đội và rời đội | Ứng viên được chấp nhận mở **Xem đội hình → Mở chat nhóm**. Khi rời, đội biến mất khỏi danh sách hiện tại, đơn giữ trạng thái **Đã chấp nhận** và đường dẫn đội hoặc chat cũ hết quyền. |
+
+`npm run test:applications-contract` kiểm tra lớp HTTP, Problem Details, làm mới token, retry và các chuyển trạng thái khó tái lập bằng thao tác tuần tự.
+
+Để dùng môi trường tích hợp, đặt `EXPO_PUBLIC_DISCOVERY_SOURCE=api` và `EXPO_PUBLIC_API_URL` theo môi trường rồi khởi động lại Metro. Khi hợp nhất nhánh Google OAuth, truyền hàm đọc token Supabase vào `ApplicationProviders` ở layout gốc. Tham số `forceRefresh=true` yêu cầu gọi `supabase.auth.refreshSession()` sau HTTP 401. Các build phát hành dùng HTTP theo OpenAPI. API ứng tuyển, CV và chat cần môi trường có các endpoint MVP và tài khoản kiểm thử có vai trò tương ứng. Màn chat từ đội hình hiện đọc lịch sử và kiểm tra lại membership. Phần gửi tin nhắn thuộc issue chat.
+
+Kết quả kiểm tra nghiệp vụ của bản trước khi chỉnh giao diện theo Figma
+
+- `npm run typecheck` và `npm run lint` đều đạt.
+- `npm run test:applications-contract` đạt 5/5. `npm run test:discovery-contract` đạt 5/5.
+- Đã mở bài Nova, xác nhận gửi, thử gửi lại sau khi mất phản hồi và mở danh sách từ màn **Đã gửi ứng tuyển**. Danh sách hiển thị đúng một đơn Nova ở trạng thái **Đang chờ duyệt**.
+- Đã mở đội hình bằng tài khoản trưởng đội, chấp nhận đơn Nova vào suất cuối và thấy các đơn còn lại đóng với lý do **Bài tuyển đã đủ người**.
+- Đã đổi về ứng viêna, mở đội hình 4/4 và lịch sử cht, rời Nova rồi mở lại đơn từ lịch sử. Đơn vẫn là **Đã chấp nhận** và màn chi tiết báo quyền xem đội đã kết thúc.
+- Đã gửi và rút đơn Studio 24. Lịch sử vẫn hiển thị đơn với trạng thái **Đã rút đơn**.
+- Đã gửi đơn vào Spark khi cuộc thi chờ xác minh. Màn trưởng đội hiển thị lý do chờ, khóa nút chấp nhận và chuyển đơn sang **Đã từ chối** khi xác nhận từ chối.
+
+Kết quả sau khi chỉnh giao diện theo Figma
+
+- `npm run typecheck`, `npm run lint` và `git diff --check` đều đạt. Hai bộ test hợp đồng vẫn đạt 5/5 mỗi bộ.
+- Với dữ liệu mẫu, **Ứng tuyển vào đội** mở hộp thoại trên bài Nova. Nút gửi chuyển sang hộp thoại thành công, rồi **Xem ứng tuyển của tôi** mở đúng lịch sử với đơn **Chờ phản hồi**.
+- Từ lịch sử, nút **Quay lại** mở **Cá nhân**. Trưởng đội đã đi qua danh sách **Chờ phản hồi / Đã xử lý**, mở hồ sơ, xác nhận ứng viên, trở về màn quản lý có trạng thái **Đã đủ thành viên** rồi thấy đội hình **4/4**.
