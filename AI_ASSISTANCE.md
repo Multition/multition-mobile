@@ -13,3 +13,7 @@ Codex tạo bản đầu cấu hình Expo/Sentry và tracking lỗi mạng hoặ
 Codex ghép điều hướng Home/Search với Google OAuth, Sentry và HTTP client dùng chung. Bảo Anh phụ trách rà soát luồng đăng nhập, kiểm tra Bearer trên các endpoint đọc và đối chiếu kết quả chạy Android.
 
 Nhóm đã chọn React Native và MVVM. Người phụ trách cần ghi phần đã tự hiện thực, kết quả kiểm chứng APK và mức đóng góp cuối cùng theo mục 5 của Assignment 3 sau khi review PR.
+
+Trong issue #11, Codex nối lớp HTTP theo MVP, và viết dữ liệu mô phỏng cùng ca kiểm thử cho retry, tranh suất cuối và thu hồi quyền. Kết quả xác minh được ghi trong [README](README.md#ca-kiểm-thử-issue-11). Phiên đăng nhập và môi trường API nghiệp vụ thuộc phần bàn giao của nhóm.
+
+Codex ghép ứng tuyển và khu vực Cá nhân vào điều hướng có xác thực, đồng thời dùng lại cơ chế HTTP và refresh phiên của Home/Search.

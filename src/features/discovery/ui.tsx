@@ -42,6 +42,31 @@ const symbols = {
     android: 'search',
     web: 'search',
   },
+  activity: {
+    ios: 'person',
+    android: 'person_outline',
+    web: 'person_outline',
+  },
+  people: {
+    ios: 'person.2',
+    android: 'group',
+    web: 'group',
+  },
+  document: {
+    ios: 'doc.text',
+    android: 'description',
+    web: 'description',
+  },
+  success: {
+    ios: 'checkmark.square',
+    android: 'check_box',
+    web: 'check_box',
+  },
+  chat: {
+    ios: 'bubble.left',
+    android: 'chat_bubble_outline',
+    web: 'chat_bubble_outline',
+  },
   back: {
     ios: 'chevron.left',
     android: 'arrow_back_ios_new',
@@ -181,10 +206,10 @@ export function formatHours({ minHoursPerWeek: min, maxHoursPerWeek: max }: Recr
 export function Cover({ url, category, size = 'row' }: {
   url: string | null;
   category: Category;
-  size?: 'banner' | 'row' | 'post';
+  size?: 'banner' | 'recruitment' | 'row' | 'post';
 }) {
   const design = artwork[category];
-  const large = size === 'banner';
+  const large = size === 'banner' || size === 'recruitment';
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={[styles.cover, coverSizes[size], { backgroundColor: design.background }]}
@@ -331,6 +356,7 @@ export function MoreResults({ hasMore, moreStatus, loadMore }: {
 
 const coverSizes = StyleSheet.create({
   banner: { width: '100%', aspectRatio: 1.9 },
+  recruitment: { width: '100%', height: 140 },
   row: { width: 90, height: 66, borderRadius: 11 },
   post: { width: 64, height: 72, borderRadius: 11 },
 });

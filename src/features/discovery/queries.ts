@@ -1,8 +1,20 @@
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { ApiError } from '@/lib/api';
 
 import type { Page } from './api';
+
+export function useRefreshOnFocus(refresh: () => void) {
+  useFocusEffect(useCallback(() => {
+    refresh();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    return () => subscription.remove();
+  }, [refresh]));
+}
 
 type Loader<T> = (signal: AbortSignal) => Promise<T>;
 type Result<T> =
