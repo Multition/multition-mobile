@@ -6,8 +6,18 @@ Trong issue #6, Codex đối chiếu OpenAPI, prototype Figma và các ảnh tha
 
 Codex rà lại hợp đồng MVP, sửa dữ liệu mẫu và thêm ca kiểm tra DTO, URL, cursor và Problem Details tại điểm gọi HTTP.
 
+Codex hỗ trợ hiện thực luồng Google OAuth qua Supabase PKCE trong `src/features/auth/`, lưu phiên bằng SecureStore, nhận callback native và chuẩn bị hàm gọi API có xác thực. Bảo Anh phụ trách review và kiểm chứng trên APK với project Supabase của nhóm. Trung tiếp tục hiện thực UI nghiệp vụ theo Figma.
+
+Codex tạo bản đầu cấu hình Expo/Sentry và tracking lỗi mạng hoặc HTTP 5xx cho API client (`app.config.ts`, `metro.config.js`, `src/lib/monitoring.ts`, `src/lib/api.ts`). Bảo Anh phụ trách review dữ liệu gửi đi, cấu hình project giám sát và kiểm chứng event trên APK trong pilot.
+
+Codex ghép điều hướng Home/Search với Google OAuth, Sentry và HTTP client dùng chung. Bảo Anh phụ trách rà soát luồng đăng nhập, kiểm tra Bearer trên các endpoint đọc và đối chiếu kết quả chạy Android.
+
 Nhóm đã chọn React Native và MVVM. Người phụ trách cần ghi phần đã tự hiện thực, kết quả kiểm chứng APK và mức đóng góp cuối cùng theo mục 5 của Assignment 3 sau khi review PR.
 
 Trong issue #11, Codex nối lớp HTTP theo MVP, và viết dữ liệu mô phỏng cùng ca kiểm thử cho retry, tranh suất cuối và thu hồi quyền. Kết quả xác minh được ghi trong [README](README.md#ca-kiểm-thử-issue-11). Phiên đăng nhập và môi trường API nghiệp vụ thuộc phần bàn giao của nhóm.
 
+Codex ghép ứng tuyển và khu vực Cá nhân vào điều hướng có xác thực, đồng thời dùng lại cơ chế HTTP và refresh phiên của Home/Search.
+
 Trong issue #9, Codex đối chiếu prototype với OpenAPI, hiện thực form đăng tuyển và đề xuất, màn xem trước và quản lý vòng đời bài. Codex dùng các kiểu MVP trong lớp HTTP và mock dùng chung với Search, bổ sung ca kiểm tra giữ ID, retry, quyền trưởng đội và tranh suất. Bằng chứng kiểm thử nằm trong [README](README.md#ca-kiểm-thử-issue-9). Trung xác nhận phần triển khai và mức đóng góp cuối cùng khi review.
+
+Codex ghép đăng tuyển, đề xuất cuộc thi và quản lý bài vào cùng nhóm route đã xác thực, giữ bộ dữ liệu mẫu dùng chung giữa các luồng.

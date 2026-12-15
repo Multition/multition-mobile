@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 
 process.env.EXPO_PUBLIC_API_URL = 'http://localhost:4000';
-globalThis.__DEV__ = false;
+globalThis.__DEV__ = true;
 
 // Reuse the Node transport shim from the discovery contract harness.
 await import('./fixtures/discovery-http.mjs');
@@ -138,13 +138,13 @@ test('expired access token refreshes once and preserves the submission request',
     assert.equal(request.headers.get('Authorization'), 'Bearer renewed');
     return Response.json({ id: 'saved' }, { status: 201 });
   });
-  const api = createApplicationsApi((forceRefresh) => {
-    refreshes.push(forceRefresh ?? false);
-    return forceRefresh ? 'renewed' : 'expired';
+  const api = createApplicationsApi((rejectedToken) => {
+    refreshes.push(rejectedToken);
+    return rejectedToken ? 'renewed' : 'expired';
   });
   assert.equal((await api.submit('post', { message: 'Gửi lại cùng lời nhắn' }, key)).id, 'saved');
   assert.deepEqual(keys, [key, key]);
-  assert.deepEqual(refreshes, [false, true]);
+  assert.deepEqual(refreshes, [undefined, 'expired']);
 });
 
 const recruitment = {
