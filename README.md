@@ -63,4 +63,10 @@ Sau build tương tác đầu tiên, lưu `EXPO_TOKEN` trong GitHub Actions Secr
 
 Tăng `version` và `android.versionCode` khi phát hành. Kiểm tra tải, cài và dùng bằng mạng ngoài trên Android 13 (API 33), rồi ghi APK và commit tương ứng vào GitHub Release.
 
+## Giám sát Sentry
+
+Trong môi trường EAS dùng để build, đặt `EXPO_PUBLIC_SENTRY_DSN` theo project mobile và `EXPO_PUBLIC_SENTRY_ENVIRONMENT` theo đợt thử, ví dụ `pilot`. Đặt `SENTRY_ORG` và `SENTRY_PROJECT` để bật upload source map, cùng `SENTRY_AUTH_TOKEN` ở chế độ secret cho build. Khi DSN để trống, app chạy với giám sát tắt. [Tích hợp Sentry với Expo](https://docs.sentry.io/platforms/react-native/guides/expo/)
+
+Từ một APK thử, tạo một lỗi kiểm chứng, tìm event trong đúng project và lọc theo release. Đối chiếu `request_id` của lỗi HTTP 5xx với `req.id` trong log API. Dữ liệu lỗi mạng và HTTP do API client bổ sung gồm tên thao tác, loại lỗi và request ID. Sentry thu stack trace và metadata phiên bản khi bắt crash. [Kịch bản pilot](https://github.com/Multition/multition-docs/pull/9/files)
+
 [Kiến trúc và kế hoạch Assignment 3](https://github.com/Multition/multition-docs/blob/main/architecture/assignment-3.md)

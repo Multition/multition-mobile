@@ -1,9 +1,11 @@
+import * as Sentry from '@sentry/react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { AuthProvider } from '@/features/auth/auth-provider';
+import '@/lib/monitoring';
 
-export default function RootLayout() {
+function RootLayout() {
   return (
     <AuthProvider>
       <StatusBar style="dark" />
@@ -11,3 +13,5 @@ export default function RootLayout() {
     </AuthProvider>
   );
 }
+
+export default Sentry.wrap(RootLayout);
