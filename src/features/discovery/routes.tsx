@@ -1,0 +1,42 @@
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+
+import { CompetitionScreen, RecruitmentScreen } from './detail-screens';
+
+type DiscoveryTab = 'home' | 'search';
+
+export function DiscoveryStack() {
+  return <Stack screenOptions={{ headerShown: false }} />;
+}
+
+export function useDiscoveryNavigation(tab: DiscoveryTab) {
+  const router = useRouter();
+  const tabPath = `/${tab}` as const;
+
+  return {
+    goBack: () => router.canGoBack() ? router.back() : router.replace(tabPath),
+    openCompetition: (competitionId: string) => router.push({
+      pathname: `${tabPath}/competitions`,
+      params: { competitionId },
+    }),
+    openPost: (postId: string) => router.push({
+      pathname: `${tabPath}/recruitment-posts`,
+      params: { postId },
+    }),
+  };
+}
+
+export function CompetitionRoute({ tab }: { tab: DiscoveryTab }) {
+  const { competitionId } = useLocalSearchParams();
+  const { goBack, openPost } = useDiscoveryNavigation(tab);
+  const id = typeof competitionId === 'string' ? competitionId : undefined;
+
+  return <CompetitionScreen id={id} goBack={goBack} openPost={openPost} />;
+}
+
+export function RecruitmentRoute({ tab }: { tab: DiscoveryTab }) {
+  const { postId } = useLocalSearchParams();
+  const { goBack } = useDiscoveryNavigation(tab);
+  const id = typeof postId === 'string' ? postId : undefined;
+
+  return <RecruitmentScreen id={id} goBack={goBack} />;
+}

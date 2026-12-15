@@ -21,7 +21,9 @@ if (dsn) {
   });
 }
 
-export function reportApiFailure(operation: 'health' | 'current-user', status: number | 'network', requestId?: string | null) {
+export type ApiOperation = 'health' | 'current-user' | 'discovery' | 'applications';
+
+export function reportApiFailure(operation: ApiOperation, status: number | 'network', requestId?: string | null) {
   if (!dsn) return;
 
   const tags: Record<string, string> = { operation, status: String(status) };

@@ -1,9 +1,13 @@
+import { Redirect } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/features/auth/auth-provider';
+import { usesMockDiscovery } from '@/features/discovery/source';
 
 export default function IndexRoute() {
-  const { userId, isRestoring, busy, unavailableReason, error, signIn, signOut } = useAuth();
+  const { userId, isRestoring, busy, unavailableReason, error, signIn } = useAuth();
+
+  if (usesMockDiscovery || (userId && !isRestoring)) return <Redirect href="/home" />;
 
   return (
     <View style={styles.container}>
@@ -13,16 +17,9 @@ export default function IndexRoute() {
       ) : unavailableReason ? (
         <Text style={styles.message}>{unavailableReason}</Text>
       ) : (
-        <>
-          {userId && <Text style={styles.message}>Đã đăng nhập</Text>}
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void (userId ? signOut() : signIn())}
-            style={styles.button}
-          >
-            <Text style={styles.buttonLabel}>{userId ? 'Đăng xuất' : 'Tiếp tục với Google'}</Text>
-          </Pressable>
-        </>
+        <Pressable accessibilityRole="button" onPress={() => void signIn()} style={styles.button}>
+          <Text style={styles.buttonLabel}>Tiếp tục với Google</Text>
+        </Pressable>
       )}
       {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
     </View>

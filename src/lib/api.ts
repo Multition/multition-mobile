@@ -1,83 +1,135 @@
-import { supabase } from '../features/auth/supabase';
-import type { components as CoreComponents } from '../types/generated/core-api';
-import type { components as MvpComponents } from '../types/generated/mvp-v1';
-import { reportApiFailure } from './monitoring';
+import { Platform } from 'react-native';
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? (__DEV__ ? 'http://localhost:4000' : undefined);
+import type { components as Core } from '../types/generated/core-api';
+import type { components as Mvp } from '../types/generated/mvp-v1';
+import { reportApiFailure, type ApiOperation } from './monitoring';
 
-export type ApiHealth = CoreComponents['schemas']['Health'];
-export type CurrentUser = MvpComponents['schemas']['Me'];
+const localApiUrl = Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
+const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? (__DEV__ ? localApiUrl : undefined);
 
-function getApiUrl() {
-  if (!API_URL || (!__DEV__ && !API_URL.startsWith('https://'))) {
+export type ApiHealth = Core['schemas']['Health'];
+export type CurrentUser = Mvp['schemas']['Me'];
+export type GetAccessToken = (rejectedToken?: string) => string | null | Promise<string | null>;
+
+type Problem = Mvp['schemas']['Problem'];
+type Query = Record<string, string | number | boolean | undefined>;
+type RequestOptions = {
+  query?: Query;
+  signal?: AbortSignal;
+  getAccessToken?: GetAccessToken;
+  operation?: ApiOperation;
+  method?: 'POST' | 'DELETE' | 'PUT' | 'PATCH';
+  body?: object;
+  idempotencyKey?: string;
+};
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: Problem['code'];
+  readonly requestId?: string;
+  readonly resource?: Problem['resource'];
+  readonly retryAt?: number;
+
+  constructor(status: number, code?: Problem['code'], requestId?: string, resource?: Problem['resource'], retryAt?: number) {
+    super(`Multition API returned HTTP ${status}`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.requestId = requestId;
+    this.resource = resource;
+    this.retryAt = retryAt;
+  }
+}
+
+export { ApiError as ApiRequestError };
+
+export async function requestApiJson<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (!apiUrl || (!__DEV__ && !apiUrl.startsWith('https://'))) {
     throw new Error('EXPO_PUBLIC_API_URL must be HTTPS in release builds');
   }
-  return API_URL.replace(/\/+$/, '');
-}
 
-export async function getApiHealth(signal?: AbortSignal): Promise<ApiHealth> {
-  const response = await fetchApi('health', `${getApiUrl()}/health`, { signal });
-  if (!response.ok) throw new Error('API health check failed');
-  return response.json() as Promise<ApiHealth>;
-}
-
-export class ApiRequestError extends Error {
-  constructor(readonly status: number, readonly code?: MvpComponents['schemas']['ProblemCode']) {
-    super(`Multition API returned HTTP ${status}`);
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(options.query ?? {})) {
+    if (value !== undefined) query.set(name, String(value));
   }
+  const search = query.toString();
+  const url = `${apiUrl.replace(/\/+$/, '')}${path}${search ? `?${search}` : ''}`;
+  const body = options.body ? JSON.stringify(options.body) : undefined;
+  const headers = new Headers({ Accept: 'application/json, application/problem+json' });
+  if (body) headers.set('Content-Type', 'application/json');
+  if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey);
+
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  options.signal?.addEventListener('abort', abort, { once: true });
+  if (options.signal?.aborted) abort();
+  const timeout = setTimeout(abort, 12_000);
+
+  async function send(token?: string | null) {
+    if (controller.signal.aborted) {
+      throw Object.assign(new Error('Request cancelled'), { name: 'AbortError' });
+    }
+    const requestHeaders = new Headers(headers);
+    if (token) requestHeaders.set('Authorization', `Bearer ${token}`);
+    try {
+      const response = await fetch(url, {
+        method: options.method ?? 'GET',
+        body,
+        headers: requestHeaders,
+        signal: controller.signal,
+      });
+      if (response.status >= 500 && options.operation) {
+        reportApiFailure(options.operation, response.status, response.headers.get('x-request-id'));
+      }
+      return response;
+    } catch (error) {
+      if (options.operation && !options.signal?.aborted) reportApiFailure(options.operation, 'network');
+      throw error;
+    }
+  }
+
+  try {
+    const token = await options.getAccessToken?.();
+    if (options.getAccessToken && !token) throw new ApiError(401, 'UNAUTHENTICATED');
+
+    let response = await send(token);
+    if (response.status === 401 && token && options.getAccessToken && !controller.signal.aborted) {
+      const renewed = await options.getAccessToken(token);
+      if (renewed && renewed !== token) response = await send(renewed);
+    }
+    if (!response.ok) {
+      const problem: Partial<Problem> | null = await response.json().catch(() => null);
+      const retryAfter = response.headers.get('Retry-After');
+      const retryAt = retryAfter === null ? undefined : /^\d+$/.test(retryAfter)
+        ? Date.now() + Number(retryAfter) * 1000
+        : Date.parse(retryAfter);
+      throw new ApiError(
+        response.status, problem?.code, problem?.requestId ?? response.headers.get('x-request-id') ?? undefined,
+        problem?.resource, Number.isFinite(retryAt) ? retryAt : undefined,
+      );
+    }
+
+    if (response.status === 204) return undefined as T;
+    return await response.json() as T;
+  } finally {
+    clearTimeout(timeout);
+    options.signal?.removeEventListener('abort', abort);
+  }
+}
+
+export function getApiHealth(signal?: AbortSignal): Promise<ApiHealth> {
+  return requestApiJson('/health', { signal, operation: 'health' });
 }
 
 export async function getCurrentUser(signal?: AbortSignal): Promise<CurrentUser> {
-  const auth = supabase?.auth;
-  if (!auth) throw new ApiRequestError(401, 'UNAUTHENTICATED');
+  const { supabase, getSessionAccessToken } = await import('../features/auth/supabase');
+  const result = await supabase?.auth.getSession();
+  if (result?.error) throw result.error;
 
-  const { data: { session }, error } = await auth.getSession();
-  if (error) throw error;
-  if (!session) throw new ApiRequestError(401, 'UNAUTHENTICATED');
-
-  const url = `${getApiUrl()}/v1/me`;
-  const request = (token: string) => fetchApi('current-user', url, {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, application/problem+json' },
+  const userId = result?.data.session?.user.id ?? null;
+  return requestApiJson('/v1/me', {
     signal,
+    operation: 'current-user',
+    getAccessToken: (rejectedToken) => getSessionAccessToken(userId, rejectedToken),
   });
-
-  let response = await request(session.access_token);
-  if (response.status === 401) {
-    if (signal?.aborted) throw Object.assign(new Error('Request cancelled'), { name: 'AbortError' });
-    const { data: { session: latest }, error: sessionError } = await auth.getSession();
-    if (sessionError) throw sessionError;
-    if (latest?.user.id !== session.user.id) throw new ApiRequestError(401, 'UNAUTHENTICATED');
-
-    if (latest.access_token !== session.access_token) {
-      response = await request(latest.access_token);
-    } else {
-      const { data: { session: refreshed }, error: refreshError } = await auth.refreshSession();
-      if (refreshError) throw refreshError;
-      if (refreshed?.user.id !== session.user.id) throw new ApiRequestError(401, 'UNAUTHENTICATED');
-      response = await request(refreshed.access_token);
-    }
-  }
-
-  if (!response.ok) {
-    const problem: Partial<MvpComponents['schemas']['Problem']> | null =
-      await response.json().catch(() => null);
-    throw new ApiRequestError(response.status, problem?.code);
-  }
-  return response.json() as Promise<CurrentUser>;
-}
-
-async function fetchApi(operation: 'health' | 'current-user', url: string, options: RequestInit) {
-  let response: Response;
-  try {
-    response = await fetch(url, options);
-  } catch (error) {
-    if (!options.signal?.aborted) {
-      reportApiFailure(operation, 'network');
-    }
-    throw error;
-  }
-  if (response.status >= 500) {
-    reportApiFailure(operation, response.status, response.headers.get('x-request-id'));
-  }
-  return response;
 }
