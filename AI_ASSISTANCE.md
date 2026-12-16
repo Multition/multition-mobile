@@ -13,3 +13,7 @@ Trong issue #11, Codex nối lớp HTTP theo MVP, và viết dữ liệu mô ph�
 Trong issue #9, Codex đối chiếu prototype với OpenAPI, hiện thực form đăng tuyển và đề xuất, màn xem trước và quản lý vòng đời bài. Codex dùng các kiểu MVP trong lớp HTTP và mock dùng chung với Search, bổ sung ca kiểm tra giữ ID, retry, quyền trưởng đội và tranh suất. Bằng chứng kiểm thử nằm trong [README](README.md#ca-kiểm-thử-issue-9).
 
 Trong issue #12, Codex đối chiếu Figma, OpenAPI và controller chat upstream, kiểm tra màn hình và ViewModel chat/thông báo, mock typed, lớp REST và các ca contract về retry, thu hồi quyền và cursor. Kết quả xác minh nằm trong [README](README.md#ca-kiểm-thử-issue-12).
+
+## Issue #8 · Onboarding, hồ sơ năng lực và chia sẻ CV
+
+Tích hợp phiên Google OAuth từ nhánh `origin/feat/google-oauth` của Bảo Anh, bổ sung REST multipart, dữ liệu mẫu dùng chung với ứng tuyển và ca kiểm thử contract. Bằng chứng chạy và các ca Android nằm trong [README](README.md#ca-kiểm-thử-issue-8).

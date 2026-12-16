@@ -1,6 +1,9 @@
 import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { uuid } from 'expo-modules-core';
 
+import { useAuth } from '@/features/auth/auth-provider';
+import { usesMockDiscovery } from '@/features/discovery/source';
+
 import { MyApplicationsScreen, MyTeamsScreen, PersonalScreen, TrackedApplicationScreen } from './activity-screens';
 import { ApplyScreen } from './apply-screen';
 import {
@@ -62,7 +65,11 @@ export function ApplyRoute({ tab }: { tab: 'home' | 'search' }) {
 
 export function ActivityRoute() {
   const router = useRouter();
-  return <PersonalScreen myApplications={() => router.push('/activity/my-applications')}
+  const auth = useAuth();
+  return <PersonalScreen editProfile={() => router.push('/activity/edit-profile')}
+    manageCv={() => router.push('/activity/cv')} privacy={() => router.push('/activity/privacy')}
+    signOut={usesMockDiscovery ? undefined : () => void auth.signOut()}
+    myApplications={() => router.push('/activity/my-applications')}
     myTeams={() => router.push('/activity/my-teams')} />;
 }
 
@@ -101,7 +108,8 @@ export function TeamRoute() {
   const { id, fromChat, fromNotifications } = useLocalSearchParams();
   const navigation = useActivityNavigation();
   const router = useRouter();
-  return <TeamScreen id={single(id)} {...navigation} back={() => {
+  return <TeamScreen id={single(id)} {...navigation}
+    openMember={(userId) => router.push({ pathname: '/activity/profile', params: { userId } })} back={() => {
     if (fromNotifications === '1') router.dismissTo('/notifications');
     else if (fromChat === '1' && router.canGoBack()) router.back();
     else navigation.back();
@@ -124,8 +132,8 @@ export function PostApplicationsRoute() {
 }
 
 export function ApplicantProfileRoute() {
-  const { applicationId } = useLocalSearchParams();
+  const { applicationId, userId } = useLocalSearchParams();
   const router = useRouter();
-  return <ApplicantProfileScreen applicationId={single(applicationId)} {...useActivityNavigation()}
+  return <ApplicantProfileScreen applicationId={single(applicationId)} userId={single(userId)} {...useActivityNavigation()}
     requestChat={(recipientId) => router.push({ pathname: '/messaging/opening', params: { recipientId } })} />;
 }

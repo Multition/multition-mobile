@@ -67,17 +67,27 @@ export function ApplyScreen({ postId, draft, back, home, myApplications, openApp
 
   const title = `Ứng tuyển vào ${post.team.name}`;
   const summary = `${post.role} · ${post.competition.title}`;
+  const staleCv = !!vm.cvId && !selectedCv;
+  const cvPanel = <Panel>
+    <Label>CV đính kèm</Label>
+    {currentCv ? <Pressable accessibilityRole="checkbox" accessibilityLabel="Chia sẻ CV cho đơn này"
+      accessibilityState={{ checked: selectedCv, disabled: vm.pending }} disabled={vm.pending}
+      onPress={() => vm.setCvId(selectedCv ? null : currentCv.id)}>
+      <Body>{selectedCv ? `☑ ${currentCv.fileName}` : '☐  Chọn chia sẻ CV cho đơn này'}</Body>
+    </Pressable> : <Body>Chưa chia sẻ CV cho đơn này.</Body>}
+    {staleCv && <Button label="Bỏ chọn CV đã thay đổi" tone="secondary" onPress={() => vm.setCvId(null)} />}
+  </Panel>;
   if (!showForm) {
     return <Dialog title={title} detail={summary}>
+      {cvPanel}
       <Failure failure={vm.failure} />
-      <Button label={vm.pending ? 'Đang gửi…' : 'Gửi ứng tuyển'} disabled={vm.pending}
+      <Button label={vm.pending ? 'Đang gửi…' : 'Gửi ứng tuyển'} disabled={staleCv || vm.pending}
         onPress={() => void vm.submit()} />
       <Button label="Hủy" tone="plain" disabled={vm.pending} onPress={back} />
     </Dialog>;
   }
 
   const length = [...vm.message].length;
-  const staleCv = !!vm.cvId && !selectedCv;
   const invalidDraft = staleCv || length > 1000;
   return <><Page title="Ứng tuyển" back={back}
     footer={<Button label={vm.pending ? 'Đang gửi…' : 'Gửi đơn ứng tuyển'} onPress={() => void vm.submit()}
@@ -94,15 +104,7 @@ export function ApplyScreen({ postId, draft, back, home, myApplications, openApp
       onChangeText={vm.setMessage} placeholder="Viết lời nhắn cho trưởng đội"
       placeholderTextColor={colors.muted} style={styles.input} editable={!vm.pending} />
     {length > 1000 && <Notice error>Lời nhắn chỉ được dài tối đa 1000 ký tự.</Notice>}
-    <Panel>
-      <Label>CV đính kèm</Label>
-      {currentCv ? <Pressable accessibilityRole="checkbox" accessibilityLabel="Chia sẻ CV cho đơn này"
-        accessibilityState={{ checked: selectedCv, disabled: vm.pending }} disabled={vm.pending}
-        onPress={() => vm.setCvId(selectedCv ? null : currentCv.id)}>
-        <Body>{selectedCv ? `☑ ${currentCv.fileName}` : '☐  Chọn chia sẻ CV cho đơn này'}</Body>
-      </Pressable> : <Body>Chưa chia sẻ CV cho đơn này.</Body>}
-      {staleCv && <Button label="Bỏ chọn CV đã thay đổi" tone="secondary" onPress={() => vm.setCvId(null)} />}
-    </Panel>
+    {cvPanel}
     <Failure failure={vm.failure} />
   </Page>
   {success && <Modal visible transparent animationType="fade" onRequestClose={back}>{success}</Modal>}

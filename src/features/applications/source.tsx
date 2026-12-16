@@ -17,7 +17,7 @@ const Context = createContext<{ api: ApplicationsApi; demo?: DemoSession }>({ ap
 
 export function ApplicationProviders({ children, getAccessToken }: PropsWithChildren<{ getAccessToken?: GetAccessToken }>) {
   const [captain, setCaptain] = useState(false);
-  const [mock] = useState(() => usesMockDiscovery ? createApplicationsMock() : undefined);
+  const [mock] = useState(() => usesMockDiscovery ? createApplicationsMock({ newApplicant: true }) : undefined);
   const user = captain ? mockCaptain : mockApplicant;
   const session = useMemo(() => ({
     api: mock ? mock.apiFor(user) : createApplicationsApi(getAccessToken),

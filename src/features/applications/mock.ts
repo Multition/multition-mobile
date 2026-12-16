@@ -3,6 +3,7 @@ import type { CompetitionReference } from '../discovery/api';
 import { ApiError } from '../../lib/api';
 
 import { createMessagingMock } from '../messaging/mock';
+import type { CvFile } from '../profile/api';
 
 import type {
   Application, ApplicationsApi, ManagedPost, Me, Membership, Post, PostDetail, Profile, SubmitInput, Team, User,
@@ -30,7 +31,7 @@ function notFound(): never { throw new ApiError(404, 'NOT_FOUND'); }
 function forbidden(): never { throw new ApiError(403, 'FORBIDDEN'); }
 function conflict(code: NonNullable<ApiError['code']>): never { throw new ApiError(409, code); }
 
-export function createApplicationsMock() {
+export function createApplicationsMock({ newApplicant = false } = {}) {
   const posts = mockRecruitmentPosts.map((post) => ({ ...post }));
   const proposals = new Map<string, CompetitionReference>();
   const publications = new Map<string, { payload: string; postId: string }>();
@@ -41,6 +42,26 @@ export function createApplicationsMock() {
   const conversations = new Map<string, string>();
   const removed = new Map<string, { teamId: string; userId: string }>();
   const applications: Application[] = [];
+  const profiles = new Map<string, Profile>();
+  const cvs = new Map<string, NonNullable<Me['cv']>>(newApplicant ? [] : [[mockApplicant.id, cv]]);
+  const cvFiles = new Map<string, string>();
+  const uploads = new Map<string, { file: CvFile; cvId: string }>();
+
+  function revokeCv(userId: string, cvId: string) {
+    cvFiles.delete(cvId);
+    for (const application of applications) {
+      if (application.applicant.id === userId) application.cvShared = false;
+    }
+  }
+
+  function cvLinkFor(userId: string) {
+    const current = cvs.get(userId) ?? notFound();
+    return {
+      url: cvFiles.get(current.id) ?? 'mock://sample-cv',
+      expiresAt: new Date(Date.now() + 120_000).toISOString(),
+    };
+  }
+
   const submitted = new Map<string, { input: SubmitInput; applicationId: string }>();
 
   for (const post of posts) {
@@ -186,7 +207,7 @@ export function createApplicationsMock() {
     const userId = user.id;
     const own = (item: Application) => item.applicant.id === userId;
     const shared = (item: Application) => visible(item, userId);
-    const profile = (person: User): Profile => ({
+    const profile = (person: User): Profile => profiles.get(person.id) ?? ({
       userId: person.id, avatarUrl: person.avatarUrl, updatedAt: seedTime,
       data: { displayName: person.displayName, school: null, desiredRole: null, availability: null, goal: null,
         bio: 'Hồ sơ ứng viên mẫu dùng để xem đơn trong Multition.', skills: ['Figma', 'Làm việc nhóm'],
@@ -196,13 +217,53 @@ export function createApplicationsMock() {
     return {
       ...messaging.apiFor(user),
       async me() {
-        return { userId, profile: profile(user), cv: userId === mockApplicant.id ? cv : null, canModerateCompetitions: false };
+        return { userId, profile: newApplicant && userId === mockApplicant.id && !profiles.has(userId)
+          ? null : profile(user), cv: cvs.get(userId) ?? null, canModerateCompetitions: false };
       },
       async profile(personId) {
+        const saved = profiles.get(personId);
+        if (saved) return saved;
+        if (newApplicant && personId === mockApplicant.id) return notFound();
         const person = [user, demoPeer, ...posts.map(({ captain }) => captain),
-          ...applications.map(({ applicant }) => applicant)].find(({ id }) => id === personId);
+          ...applications.map(({ applicant }) => applicant),
+          ...[...members.values()].flatMap((roster) => roster.map(({ user }) => user))].find(({ id }) => id === personId);
         return profile(person ?? notFound());
       },
+      async saveProfile(data) {
+        if (!data.displayName.trim()) throw new ApiError(422, 'VALIDATION_FAILED');
+        const saved = { userId, avatarUrl: user.avatarUrl, updatedAt: new Date().toISOString(), data };
+        profiles.set(userId, saved);
+        return saved;
+      },
+      async uploadCv(file, key) {
+        const requestKey = `${userId}:${key}`;
+        const previous = uploads.get(requestKey);
+        const current = cvs.get(userId);
+        if (previous) {
+          if (previous.file.name !== file.name || previous.file.uri !== file.uri || previous.file.size !== file.size) {
+            return conflict('IDEMPOTENCY_KEY_REUSED');
+          }
+          if (!current || previous.cvId !== current.id) return conflict('CV_NOT_CURRENT');
+          return current;
+        }
+        if (file.size > 5_000_000) throw new ApiError(413, 'PAYLOAD_TOO_LARGE');
+        if (!file.name.toLowerCase().endsWith('.pdf') || file.size <= 0 ||
+          (file.mimeType && !['application/pdf', 'application/octet-stream'].includes(file.mimeType))) {
+          throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE');
+        }
+        const saved = { id: id(), fileName: file.name, sizeBytes: file.size, uploadedAt: new Date().toISOString() };
+        if (current) revokeCv(userId, current.id);
+        cvs.set(userId, saved);
+        cvFiles.set(saved.id, file.uri);
+        uploads.set(requestKey, { file, cvId: saved.id });
+        return saved;
+      },
+      async removeCv(cvId) {
+        if (cvs.get(userId)?.id !== cvId) return notFound();
+        revokeCv(userId, cvId);
+        cvs.delete(userId);
+      },
+      async ownCvLink() { return cvLinkFor(userId); },
       async myApplications(cursor) {
         for (const post of posts) projectPost(post);
         return page(applications.filter(own).map(shared), cursor);
@@ -225,8 +286,8 @@ export function createApplicationsMock() {
         if (old) throw new ApiError(409, 'APPLICATION_EXISTS', undefined, { kind: 'APPLICATION', id: old.id });
         if (inCompetition(post.competition.id, userId)) conflict('ALREADY_IN_TEAM');
         if (post.status !== 'OPEN') conflict('POST_NOT_OPEN');
-        if (input.cvId && (userId !== mockApplicant.id || input.cvId !== cv.id)) conflict('CV_NOT_CURRENT');
-        const created = addApplication(post, user, input, new Date().toISOString());
+        if (input.cvId && input.cvId !== cvs.get(userId)?.id) conflict('CV_NOT_CURRENT');
+        const created = addApplication(post, { ...user, displayName: profile(user).data.displayName }, input, new Date().toISOString());
         submitted.set(requestKey, { input: { ...input }, applicationId: created.id });
         return shared(created);
       },
@@ -269,11 +330,15 @@ export function createApplicationsMock() {
         const application = applicationById(applicationId, userId);
         if (!own(application)) return forbidden();
         if (application.status !== 'PENDING') conflict('APPLICATION_NOT_PENDING');
-        if (cvId && (userId !== mockApplicant.id || cvId !== cv.id)) conflict('CV_NOT_CURRENT');
+        if (cvId && cvId !== cvs.get(userId)?.id) conflict('CV_NOT_CURRENT');
         application.cvShared = !!cvId;
         return shared(application);
       },
-      async cvLink() { return notFound(); },
+      async cvLink(applicationId) {
+        const application = applicationById(applicationId, userId);
+        if (!shared(application).canDownloadCv) return notFound();
+        return cvLinkFor(application.applicant.id);
+      },
       async myTeams(cursor, _signal, role) {
         return page([...members.keys()].filter((teamId) => {
           const current = membership(teamId, userId);
@@ -396,6 +461,7 @@ export function createApplicationsMock() {
       return result;
     }
     return { ...api, submit: (...args) => respond(api.submit(...args)), decide: (...args) => respond(api.decide(...args)),
+      uploadCv: (...args) => respond(api.uploadCv(...args)),
       publishPost: (...args) => respond(api.publishPost(...args)),
       sendMessage: (...args) => respond(api.sendMessage(...args)),
       sendChatRequest: (...args) => respond(api.sendChatRequest(...args)) };

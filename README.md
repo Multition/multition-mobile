@@ -46,7 +46,7 @@ curl -H 'Authorization: Bearer discovery-fixture-token' \
   'http://127.0.0.1:4000/v1/competitions?featured=true'
 ```
 
-Khi tích hợp phiên Google OAuth/Supabase, truyền hàm lấy access token hiện hành vào prop `getAccessToken` của `DiscoveryProvider`. Client sẽ gắn `Authorization: Bearer` cho mỗi request. Bản hiện tại chờ module phiên và các endpoint nghiệp vụ. [Issue API đọc cuộc thi và bài tuyển](https://github.com/Multition/multition-api/issues/6)
+Khi dùng API, layout truyền token Supabase của phiên hiện hành qua `ApplicationProviders` tới `DiscoveryProvider`. Client dùng header `Authorization: Bearer`. [Issue API đọc cuộc thi và bài tuyển](https://github.com/Multition/multition-api/issues/6)
 
 ## Cấu trúc
 
@@ -103,12 +103,12 @@ Tăng `version` và `android.versionCode` khi phát hành. Kiểm tra tải, cà
 | Rút đơn | Trên bài tuyển hoặc **Ứng tuyển của tôi**, chọn **Rút ứng tuyển** và xác nhận. Đơn chuyển sang **Đã rút đơn** và vẫn hiện trong lịch sử. |
 | Xét đơn | Đổi sang trưởng đội, vào **Đội & bài đăng của tôi → Nova → Xem ứng viên**. Mở một đơn để xem lời nhắn, hồ sơ và quyền xem CV. Xác nhận ứng viên đưa app về màn quản lý với đội hình đã cập nhật. Trong **Đã xử lý**, các đơn còn lại của bài hiện lý do **Bài tuyển đã đủ người**. |
 | Cuộc thi chờ xác minh | Ứng viên gửi đơn từ màn của Spark và mở thẻ theo dõi riêng từ hộp thoại xác nhận. Trưởng đội vào bài Spark, thấy lý do chờ xác minh, nút chấp nhận bị khóa và vẫn có thể từ chối. |
-| Mất phản hồi | Bật **Mô phỏng mất phản hồi lần gửi hoặc duyệt tới** ở tab **Cá nhân**. Gửi đơn hoặc chấp nhận, rồi bấm thử lại. Chỉ có một đơn hoặc một lượt gia nhập đội. |
+| Mất phản hồi | Bật **Mô phỏng mất phản hồi thao tác ghi tiếp theo** ở tab **Cá nhân**. Gửi đơn hoặc chấp nhận, rồi bấm thử lại. Chỉ có một đơn hoặc một lượt gia nhập đội. |
 | Xem đội và rời đội | Ứng viên được chấp nhận mở **Xem đội hình → Mở chat nhóm**. Khi rời, đội biến mất khỏi danh sách hiện tại, đơn giữ trạng thái **Đã chấp nhận** và đường dẫn đội hoặc chat cũ hết quyền. |
 
 `npm run test:applications-contract` kiểm tra lớp HTTP, Problem Details, làm mới token, retry và các chuyển trạng thái khó tái lập bằng thao tác tuần tự.
 
-Để dùng môi trường tích hợp, đặt `EXPO_PUBLIC_DISCOVERY_SOURCE=api` và `EXPO_PUBLIC_API_URL` theo môi trường rồi khởi động lại Metro. Khi hợp nhất nhánh Google OAuth, truyền hàm đọc token Supabase vào `ApplicationProviders` ở layout gốc. Tham số `forceRefresh=true` yêu cầu gọi `supabase.auth.refreshSession()` sau HTTP 401. Các build phát hành dùng HTTP theo OpenAPI. API ứng tuyển, CV và chat cần môi trường có các endpoint MVP và tài khoản kiểm thử có vai trò tương ứng. Chat từ đội hình dùng cùng màn hội thoại với hộp Tin nhắn.
+Để dùng môi trường tích hợp, đặt `EXPO_PUBLIC_DISCOVERY_SOURCE=api` và `EXPO_PUBLIC_API_URL` theo môi trường rồi khởi động lại Metro. Cấu hình Supabase theo phần kiểm thử issue #8. Sau HTTP 401, lớp REST có thể làm mới token một lần rồi gửi lại yêu cầu. Các build phát hành dùng HTTP theo OpenAPI. API ứng tuyển, CV và chat cần môi trường có các endpoint MVP và tài khoản kiểm thử có vai trò tương ứng. Chat từ đội hình dùng cùng màn hội thoại với hộp Tin nhắn.
 
 Kết quả kiểm tra nghiệp vụ của bản trước khi chỉnh giao diện theo Figma
 
@@ -162,3 +162,24 @@ Expo Router chuyển ID từ bài tuyển, hồ sơ, đội hình và thông bá
 | Gửi tin, mất phản hồi rồi chọn **Thử lại**. Đưa app xuống nền rồi mở lại. | Contract đạt cho replay cùng key, chỉ có một tin và một thông báo. Đồng bộ qua nhiều trang đã qua test. Foreground trên Android chờ xác nhận. |
 | Từ thông báo tin nhắn, mở chat đội. Rời đội rồi mở lại thông báo. | Contract đạt, đích trả 404 cho đọc và gửi, thông báo vẫn đánh dấu đã đọc được. Giao diện thu hồi lịch sử trên Android chờ xác nhận. |
 | Mở thông báo yêu cầu chat hoặc đơn ứng tuyển và quay lại bộ lọc **Chưa đọc**. | HTTP contract đạt cho GET và PATCH của thông báo. Điều hướng và trạng thái bộ lọc trên Android chờ xác nhận. |
+
+## Ca kiểm thử issue #8
+
+Ở bản phát triển, đặt `EXPO_PUBLIC_DISCOVERY_SOURCE=mock` để bắt đầu bằng tài khoản ứng viên chưa có hồ sơ. Hồ sơ, CV và quyền chia sẻ mẫu dùng chung trạng thái trong phiên chạy. Mục **Cá nhân** cho phép đổi vai ứng viên/trưởng đội và mô phỏng mất phản hồi sau thao tác ghi, kể cả upload CV.
+
+Để chạy với API thật, dùng development build hoặc APK có scheme `multition`, đặt `EXPO_PUBLIC_DISCOVERY_SOURCE=api`, `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_SUPABASE_URL` và `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Supabase cần cho phép redirect `multition://auth-callback`. `GET /v1/me` quyết định vào onboarding hay Home. Hồ sơ dùng `PUT /v1/me/profile` và `GET /v1/profiles/{userId}`. CV cá nhân dùng nhóm endpoint `/v1/me/cv`; chia sẻ và link cho trưởng đội lấy qua từng đơn ứng tuyển. API đang triển khai theo [issue #9](https://github.com/Multition/multition-api/issues/9). Kiểm thử tích hợp thật cần môi trường có đủ endpoint, cấu hình Supabase và tài khoản hai vai.
+
+Bản MVP chỉ hiện các giá trị lĩnh vực có trong `Category`. Lịch rảnh lưu hình thức và khoảng giờ mỗi tuần. Bằng chứng lưu liên kết HTTPS và nội dung mô tả theo contract. Figma có thêm trường ảnh minh họa và lựa chọn quyền riêng tư chưa có trường tương ứng trong contract.
+
+Kết quả xác minh
+
+- `npm run typecheck` và `npm run lint` đều đạt.
+- `npm run test:applications-contract` đạt 14/14. Ca mới kiểm tra multipart, khóa thử lại, chia sẻ theo đơn và thu hồi sau khi thay CV hoặc xử lý đơn. `npm run test:discovery-contract` đạt 5/5.
+
+| Thao tác trên Android Emulator, Expo Go SDK 57 | Kết quả |
+| --- | --- |
+| Chọn Công nghệ, nhấn Bỏ qua, nhập tên và lưu | Đã thấy lựa chọn được đánh dấu, chuyển sang thiết lập hồ sơ, về Home và đọc lại tên trong Cá nhân. |
+| Chỉnh trường học thành HCMUT, lưu và quay về Cá nhân | Đã thấy hộp thoại lưu thành công và giá trị HCMUT trên hồ sơ. |
+| Chọn PDF vượt 5.000.000 byte | App hiện lỗi giới hạn và giữ trạng thái CV hiện tại. |
+| Chọn PDF hợp lệ, tải lên mock và mở CV | Thấy tên tệp trong CV hiện tại. Android mở trình xem PDF. |
+| Nộp đơn Spark có chọn chia sẻ CV rồi thu hồi trong Theo dõi đơn | Đơn được gửi, màn theo dõi hiển thị đã chia sẻ, sau thu hồi chuyển sang chưa chia sẻ và có thể cấp lại quyền. |

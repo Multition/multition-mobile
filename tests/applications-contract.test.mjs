@@ -10,7 +10,7 @@ globalThis.__DEV__ = false;
 await import('./fixtures/discovery-http.mjs');
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (['../discovery/mock', '../../lib/api', '../messaging/api', '../messaging/mock'].includes(specifier)) {
+    if (['../discovery/mock', '../../lib/api', '../messaging/api', '../messaging/mock', '../profile/api'].includes(specifier)) {
       return nextResolve(`${specifier}.ts`, context);
     }
     return nextResolve(specifier, context);
@@ -344,4 +344,80 @@ test('polling fills a multi-page gap to the previous anchor and keeps the older 
   assert.deepEqual(history.items.map((message) => message.id), ['8', '7', '6', '5', '4', '3', '2']);
   assert.equal(history.nextCursor, 'older');
   assert.equal(pages.length, 0);
+});
+
+test('onboarding and CV replacement share one typed account state and revoke old application grants', async (t) => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-15T00:00:00Z'));
+  const { apiFor, loseNextResponse } = createApplicationsMock({ newApplicant: true });
+  const applicant = apiFor(mockApplicant);
+  const captain = apiFor(mockCaptain);
+  assert.equal((await applicant.me(signal)).profile, null);
+  const profile = { displayName: 'Nguyễn Quốc Trung', school: null, bio: null, desiredRole: null,
+    availability: null, goal: null, skills: [], interests: [], evidence: [] };
+  await applicant.saveProfile(profile);
+  assert.deepEqual((await applicant.me(signal)).profile.data, profile);
+  assert.deepEqual((await captain.profile(mockApplicant.id, signal)).data, profile);
+
+  const file = { uri: 'content://test/first', name: 'first.pdf', size: 700, mimeType: 'application/pdf' };
+  const key = randomUUID();
+  loseNextResponse();
+  await assert.rejects(applicant.uploadCv(file, key), TypeError);
+  const first = await applicant.uploadCv(file, key);
+  assert.equal((await applicant.me(signal)).cv.id, first.id);
+  await assert.rejects(applicant.uploadCv({ ...file, size: 5_000_001 }, randomUUID()), { status: 413 });
+  assert.equal((await applicant.me(signal)).cv.id, first.id);
+
+  const application = await applicant.submit(nova.id, { cvId: null }, randomUUID());
+  await assert.rejects(captain.cvLink(application.id), { status: 404 });
+  await applicant.setCvSharing(application.id, first.id);
+  assert.equal((await captain.cvLink(application.id)).url, file.uri);
+  assert.equal((await applicant.ownCvLink()).url, file.uri);
+  await applicant.setCvSharing(application.id, null);
+  await assert.rejects(captain.cvLink(application.id), { status: 404 });
+  await applicant.setCvSharing(application.id, first.id);
+
+  const second = await applicant.uploadCv({ ...file, name: 'new.pdf', uri: 'content://test/second' }, randomUUID());
+  assert.equal((await captain.application(application.id, signal)).cvShared, false);
+  await assert.rejects(applicant.uploadCv(file, key), { code: 'CV_NOT_CURRENT' });
+  await assert.rejects(captain.cvLink(application.id), { status: 404 });
+  await applicant.setCvSharing(application.id, second.id);
+  await captain.decide(application.id, 'REJECT');
+  await assert.rejects(captain.cvLink(application.id), { status: 404 });
+  await applicant.removeCv(second.id);
+  assert.equal((await applicant.me(signal)).cv, null);
+  await assert.rejects(applicant.ownCvLink(), { status: 404 });
+});
+
+test('profile HTTP sends JSON, a multipart PDF with retry key, and exact CV paths', async (t) => {
+  const calls = [];
+  const profile = { displayName: 'Trung', school: null, bio: null, desiredRole: null, availability: null,
+    goal: null, skills: [], interests: [], evidence: [] };
+  const file = new File(['%PDF-1.4\n'], 'trung.pdf', { type: 'application/pdf' });
+  const key = randomUUID();
+  t.mock.method(globalThis, 'fetch', async (input, init) => {
+    const request = new Request(input, init);
+    const path = new URL(request.url).pathname;
+    calls.push([request.method, path]);
+    assert.equal(request.headers.get('authorization'), 'Bearer profile-fixture-token');
+    if (path === '/v1/me/profile') assert.deepEqual(await request.json(), profile);
+    if (path === '/v1/me/cv') {
+      assert.match(request.headers.get('content-type'), /^multipart\/form-data; boundary=/);
+      assert.equal(request.headers.get('idempotency-key'), key);
+      const uploaded = (await request.formData()).get('file');
+      assert.equal(uploaded.name, 'trung.pdf');
+      assert.equal(uploaded.type, 'application/pdf');
+      assert.equal(await uploaded.text(), '%PDF-1.4\n');
+    }
+    return request.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({});
+  });
+  const api = createApplicationsApi(() => 'profile-fixture-token');
+  await api.me(signal);
+  await api.saveProfile(profile);
+  await api.profile('id/with-delimiter', signal);
+  await api.uploadCv({ name: file.name, uri: 'blob:fixture', size: file.size, file }, key);
+  await api.ownCvLink();
+  await api.removeCv('cv/with-delimiter');
+  assert.deepEqual(calls, [['GET', '/v1/me'], ['PUT', '/v1/me/profile'],
+    ['GET', '/v1/profiles/id%2Fwith-delimiter'], ['PUT', '/v1/me/cv'],
+    ['POST', '/v1/me/cv/download-link'], ['DELETE', '/v1/me/cv/cv%2Fwith-delimiter']]);
 });

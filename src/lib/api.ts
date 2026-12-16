@@ -37,7 +37,7 @@ export function getApiJson<T>(path: string, options?: RequestOptions) {
 
 export async function requestApiJson<T>(
   path: string,
-  options: RequestOptions & { method?: 'POST' | 'DELETE' | 'PUT' | 'PATCH'; body?: object; idempotencyKey?: string } = {},
+  options: RequestOptions & { method?: 'POST' | 'DELETE' | 'PUT' | 'PATCH'; body?: object; multipart?: FormData; idempotencyKey?: string } = {},
 ): Promise<T> {
   if (!apiUrl) throw new Error('EXPO_PUBLIC_API_URL is required for the release build');
 
@@ -56,12 +56,12 @@ export async function requestApiJson<T>(
   const abort = () => request.abort();
   options.signal?.addEventListener('abort', abort, { once: true });
   if (options.signal?.aborted) abort();
-  const timeout = setTimeout(abort, 12_000);
+  const timeout = setTimeout(abort, options.multipart ? 60_000 : 12_000);
 
   try {
     const response = await fetch(url, {
       method: options.method ?? 'GET',
-      body: options.body ? JSON.stringify(options.body) : undefined,
+      body: options.multipart ?? (options.body ? JSON.stringify(options.body) : undefined),
       headers,
       signal: request.signal,
     });
