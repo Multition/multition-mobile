@@ -148,10 +148,10 @@ Kết quả sau khi chỉnh giao diện theo Figma
 
 ## Ca kiểm thử issue #9
 
-Chế độ API hỗ trợ chọn đội đang quản lý, mở đội hình và lịch sử bài, đăng thêm cho đội, sửa và đóng bài. App dùng cùng ID đội khi chuyển màn. [PR backend đăng tuyển](https://github.com/Multition/multition-api/pull/21)
+Chế độ API hỗ trợ chọn đội đang quản lý, mở đội hình và lịch sử bài, đăng thêm cho đội, sửa và đóng bài. App dùng cùng ID đội khi chuyển màn. [PR backend đăng tuyển](https://github.com/Multition/multition-api/pull/21) · [PR backend đọc đội](https://github.com/Multition/multition-api/pull/22)
 
 - **Nguồn dữ liệu.** Expo Go trên Android Emulator 17 dùng mock typed MVP. Bài mới, đội, Search và danh sách đơn dùng cùng dữ liệu trong phiên chạy.
-- **Kiểm tra tự động.** `npm run typecheck` và `npm run lint` đạt. `npm run test:discovery-contract` đạt 5/5 và `npm run test:applications-contract` đạt 8/8. Các ca bổ sung kiểm tra giữ ID khi tái sử dụng đề xuất, retry cùng idempotency key, khóa vai trò/số suất sau khi có đơn, đóng đơn đang chờ và lỗi `TEAM_CAPACITY_EXCEEDED` khi tranh suất cuối. HTTP fixture kiểm tra header, payload, method và Problem Details.
+- **Kiểm tra tự động.** `npm run typecheck` và `npm run lint` đạt. `npm run test:discovery-contract` đạt 6/6 và `npm run test:applications-contract` đạt 8/8. Các ca bổ sung kiểm tra giữ ID khi tái sử dụng đề xuất, retry cùng idempotency key, khóa vai trò/số suất sau khi có đơn, đóng đơn đang chờ và lỗi `TEAM_CAPACITY_EXCEEDED` khi tranh suất cuối. HTTP fixture kiểm tra header, payload, method và Problem Details.
 - **Kiểm tra HTTP local.** Client mobile đã chọn đội theo vai trò trưởng đội, đọc đội hình và lịch sử, đăng bài kèm đề xuất, sửa, đóng và dùng suất vừa giải phóng để đăng tiếp. Luồng tích hợp chạy với NestJS, PostgreSQL và token test.
 
 | Thao tác trên Android | Kết quả |
