@@ -1,5 +1,8 @@
-import { getApiJson, type GetAccessToken } from '@/lib/api';
+import { requestApiJson, type GetAccessToken } from '@/lib/api';
+
 import type { components, operations, paths } from '@/types/generated/mvp-v1';
+
+export type { GetAccessToken } from '@/lib/api';
 
 type Schemas = components['schemas'];
 export type Category = Schemas['Category'];
@@ -28,21 +31,21 @@ const postPath = '/v1/recruitment-posts/{postId}' satisfies keyof paths;
 export function createDiscoveryApi(getAccessToken?: GetAccessToken): DiscoveryApi {
   return {
     async listCompetitions(query, signal) {
-      return getApiJson(competitionsPath, { query, signal, accessToken: await getAccessToken?.() });
+      return requestApiJson(competitionsPath, { query, signal, getAccessToken, operation: 'discovery' });
     },
     async getCompetition(id, signal) {
-      return getApiJson(competitionPath.replace('{competitionId}', encodeURIComponent(id)), {
+      return requestApiJson(competitionPath.replace('{competitionId}', encodeURIComponent(id)), {
         signal,
-        accessToken: await getAccessToken?.(),
+        getAccessToken, operation: 'discovery',
       });
     },
     async listPosts(query, signal) {
-      return getApiJson(postsPath, { query, signal, accessToken: await getAccessToken?.() });
+      return requestApiJson(postsPath, { query, signal, getAccessToken, operation: 'discovery' });
     },
     async getPost(id, signal) {
-      return getApiJson(postPath.replace('{postId}', encodeURIComponent(id)), {
+      return requestApiJson(postPath.replace('{postId}', encodeURIComponent(id)), {
         signal,
-        accessToken: await getAccessToken?.(),
+        getAccessToken, operation: 'discovery',
       });
     },
   };
