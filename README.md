@@ -73,6 +73,8 @@ src/
 
 Kiểu nghiệp vụ nằm ở `src/types/generated/mvp-v1.d.ts`, sinh từ `multition-api/openapi/mvp-v1.yaml`. Dùng snapshot này để làm UI theo contract và mock trước khi API sẵn sàng. `core-api.d.ts` phản ánh OpenAPI do NestJS đang xuất. Cập nhật spec ở API repo rồi chạy `npm run contracts:sync` để sinh lại cả hai snapshot.
 
+Hộp thông báo dùng `GET /v1/notifications` và `PATCH /v1/notifications/{notificationId}` với `{ "read": true }`. Dùng `unreadCount` cho badge và `target.kind` cùng `target.id` để mở màn tương ứng. Màn quản trị dùng `GET /v1/admin/competitions` để lấy đề xuất, `GET /v1/admin/competitions/{competitionId}` để xem chi tiết và `PATCH` trên cùng URL để xác minh, chỉnh sửa, từ chối hoặc gộp.
+
 Home và Search có stack riêng trong `src/app/(tabs)/home` và `src/app/(tabs)/search`. Cả hai dùng chung màn chi tiết trong feature khám phá. URL chi tiết dùng tham số truy vấn, ví dụ `/home/competitions?competitionId=<id>` và `/search/recruitment-posts?postId=<id>`.
 Link chi tiết cũ dạng `/competitions/<id>` và `/recruitment-posts/<id>` chuyển tới màn tương ứng trong tab Home.
 
