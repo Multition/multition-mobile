@@ -266,15 +266,6 @@ export function useManagedPostsViewModel(teamId: string | undefined) {
   return { posts, team, ...operation, close: (postId: string) => operation.run(() => api.closePost(postId)) };
 }
 
-export function useChatViewModel(teamId: string | undefined) {
-  const { api } = useApplicationsSource();
-  const load = useCallback(async (cursor: string | undefined, signal: AbortSignal) => {
-    const team = await api.team(requireId(teamId), signal);
-    return api.messages(team.conversationId, cursor, signal);
-  }, [teamId, api]);
-  return useFocusedPages(load);
-}
-
 export function useApplicantProfileViewModel(applicationId: string | undefined) {
   const { api } = useApplicationsSource();
   const load = useCallback(async (signal: AbortSignal) => {

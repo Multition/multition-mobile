@@ -30,20 +30,22 @@ export function useDiscoveryNavigation(tab: DiscoveryTab) {
 }
 
 export function CompetitionRoute({ tab }: { tab: DiscoveryTab }) {
-  const { competitionId } = useLocalSearchParams();
+  const { competitionId, fromNotifications } = useLocalSearchParams();
   const { goBack, openPost } = useDiscoveryNavigation(tab);
   const id = typeof competitionId === 'string' ? competitionId : undefined;
 
-  return <CompetitionScreen id={id} goBack={goBack} openPost={openPost} />;
+  const router = useRouter();
+  return <CompetitionScreen id={id} goBack={fromNotifications === '1' ? () => router.dismissTo('/notifications') : goBack} openPost={openPost} />;
 }
 
 export function RecruitmentRoute({ tab }: { tab: DiscoveryTab }) {
-  const { postId } = useLocalSearchParams();
+  const { postId, fromNotifications } = useLocalSearchParams();
   const router = useRouter();
   const { goBack } = useDiscoveryNavigation(tab);
   const id = typeof postId === 'string' ? postId : undefined;
 
-  return <RecruitmentScreen id={id} goBack={goBack}
+  return <RecruitmentScreen id={id} goBack={fromNotifications === '1' ? () => router.dismissTo('/notifications') : goBack}
+    requestChat={(recipientId, postId) => router.push({ pathname: '/messaging/opening', params: { recipientId, postId } })}
     apply={(postId, draft) => router.push({ pathname: `/${tab}/apply`, params: { postId, draft: draft ? '1' : undefined } })}
     applicationActions={(applicationId, verificationPending) => <PostApplicationActions key={applicationId}
       applicationId={applicationId} openApplication={(id) => router.navigate({

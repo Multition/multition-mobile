@@ -3,12 +3,14 @@ import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { Category } from './api';
-import { categoryLabels, colors, CompetitionCard, MoreResults, QueryState } from './ui';
+import { categoryLabels, colors, CompetitionCard, Icon, MoreResults, QueryState } from './ui';
 import { useHomeViewModel } from './view-models';
 
 const categories = Object.keys(categoryLabels) as Category[];
 
-export function HomeScreen({ openCompetition }: { openCompetition: (id: string) => void }) {
+export function HomeScreen({ openCompetition, openMessages }: {
+  openCompetition: (id: string) => void; openMessages: () => void;
+}) {
   const { category, setCategory, competitions } = useHomeViewModel();
 
   return (
@@ -25,6 +27,10 @@ export function HomeScreen({ openCompetition }: { openCompetition: (id: string) 
           <View style={styles.brand}>
             <Image source={require('@/assets/images/multition-logo.png')} contentFit="contain" style={styles.logo} />
             <Text style={styles.brandText}>Multition</Text>
+            <Pressable accessibilityRole="button" onPress={openMessages} style={styles.messages}>
+              <Icon name="chat" color={colors.teal} />
+              <Text style={styles.messagesText}>Tin nhắn</Text>
+            </Pressable>
           </View>
         }
         renderSectionHeader={() => (
@@ -86,6 +92,8 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
   },
+  messages: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 10 },
+  messagesText: { color: colors.teal, fontSize: 13, fontWeight: '600' },
   brandText: {
     fontSize: 19,
     fontWeight: '800',

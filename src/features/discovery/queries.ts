@@ -52,9 +52,9 @@ export function useResource<T>(load: Loader<T> | null) {
   return { result, retry };
 }
 
-type PageLoader<T> = (cursor: string | undefined, signal: AbortSignal) => Promise<Page<T>>;
-
-export function usePages<T extends { id: string }>(load: PageLoader<T> | null) {
+export function usePages<T extends { id: string }, Metadata extends object = object>(
+  load: ((cursor: string | undefined, signal: AbortSignal) => Promise<Page<T> & Metadata>) | null,
+) {
   const loadFirstPage = useCallback((signal: AbortSignal) => load!(undefined, signal), [load]);
   const { result, retry } = useResource(load ? loadFirstPage : null);
   const firstPage = result.status === 'ready' ? result.data : null;

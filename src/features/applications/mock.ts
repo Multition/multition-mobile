@@ -2,6 +2,8 @@ import { mockCompetitions, mockRecruitmentPosts, reference } from '../discovery/
 import type { CompetitionReference } from '../discovery/api';
 import { ApiError } from '../../lib/api';
 
+import { createMessagingMock } from '../messaging/mock';
+
 import type {
   Application, ApplicationsApi, ManagedPost, Me, Membership, Post, PostDetail, Profile, SubmitInput, Team, User,
 } from './api';
@@ -55,6 +57,14 @@ export function createApplicationsMock() {
     ]);
   }
 
+  const demoPeer: User = { id: id(), displayName: 'Kim Hoàng', avatarUrl: null };
+  const messaging = createMessagingMock(id, () => [...conversations].map(([teamId, conversationId]) => {
+    const post = posts.find((item) => item.team.id === teamId) ?? notFound();
+    return { ...post.team, conversationId, captain: post.captain, createdAt: post.createdAt,
+      members: (members.get(teamId) ?? []).map(({ user }) => user) };
+  }), () => [mockApplicant, demoPeer, ...posts.map(({ captain }) => captain)]);
+  messaging.createRequest(demoPeer, mockApplicant, 'Chào bạn! Mình muốn trao đổi thêm về cuộc thi.');
+
   function addApplication(post: Post, applicant: User, input: SubmitInput, createdAt: string) {
     const { id: postId, role, team, competition } = post;
     const application: Application = {
@@ -63,6 +73,7 @@ export function createApplicationsMock() {
       cvShared: !!input.cvId, canDownloadCv: false, createdAt, resolvedAt: null,
     };
     applications.unshift(application);
+    messaging.notify(post.captain.id, 'APPLICATION_SUBMITTED', { kind: 'APPLICATION', id: application.id }, applicant);
     return application;
   }
 
@@ -92,6 +103,11 @@ export function createApplicationsMock() {
     application.status = status;
     application.closedReason = closedReason;
     application.resolvedAt = new Date().toISOString();
+    const post = findPost(application.post.id);
+    const withdrawn = status === 'WITHDRAWN';
+    if (status !== 'PENDING') messaging.notify(withdrawn ? post.captain.id : application.applicant.id,
+      `APPLICATION_${status}`, { kind: 'APPLICATION', id: application.id },
+      withdrawn ? application.applicant : status === 'CLOSED' ? null : post.captain);
   }
 
   function projectPost(post: Post): Post {
@@ -178,11 +194,13 @@ export function createApplicationsMock() {
     });
 
     return {
+      ...messaging.apiFor(user),
       async me() {
         return { userId, profile: profile(user), cv: userId === mockApplicant.id ? cv : null, canModerateCompetitions: false };
       },
       async profile(personId) {
-        const person = applications.find((item) => item.applicant.id === personId)?.applicant;
+        const person = [user, demoPeer, ...posts.map(({ captain }) => captain),
+          ...applications.map(({ applicant }) => applicant)].find(({ id }) => id === personId);
         return profile(person ?? notFound());
       },
       async myApplications(cursor) {
@@ -364,12 +382,6 @@ export function createApplicationsMock() {
         members.set(teamId, team.members.filter((member) => member.id !== membershipId));
         removed.set(membershipId, { teamId, userId: target.user.id });
       },
-      async messages(conversationId, cursor) {
-        const post = posts.find((item) => conversations.get(item.team.id) === conversationId) ?? notFound();
-        teamFor(post.team.id, userId);
-        return page([{ id: conversationId, conversationId, sender: post.captain,
-          text: 'Chào mừng mọi người vào đội!', createdAt: post.createdAt }], cursor);
-      },
     };
   }
 
@@ -384,7 +396,9 @@ export function createApplicationsMock() {
       return result;
     }
     return { ...api, submit: (...args) => respond(api.submit(...args)), decide: (...args) => respond(api.decide(...args)),
-      publishPost: (...args) => respond(api.publishPost(...args)) };
+      publishPost: (...args) => respond(api.publishPost(...args)),
+      sendMessage: (...args) => respond(api.sendMessage(...args)),
+      sendChatRequest: (...args) => respond(api.sendChatRequest(...args)) };
   }
 
   return { apiFor, posts, projectPost, viewPost, loseNextResponse: () => { loseResponse = true; } };

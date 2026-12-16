@@ -108,7 +108,7 @@ Tăng `version` và `android.versionCode` khi phát hành. Kiểm tra tải, cà
 
 `npm run test:applications-contract` kiểm tra lớp HTTP, Problem Details, làm mới token, retry và các chuyển trạng thái khó tái lập bằng thao tác tuần tự.
 
-Để dùng môi trường tích hợp, đặt `EXPO_PUBLIC_DISCOVERY_SOURCE=api` và `EXPO_PUBLIC_API_URL` theo môi trường rồi khởi động lại Metro. Khi hợp nhất nhánh Google OAuth, truyền hàm đọc token Supabase vào `ApplicationProviders` ở layout gốc. Tham số `forceRefresh=true` yêu cầu gọi `supabase.auth.refreshSession()` sau HTTP 401. Các build phát hành dùng HTTP theo OpenAPI. API ứng tuyển, CV và chat cần môi trường có các endpoint MVP và tài khoản kiểm thử có vai trò tương ứng. Màn chat từ đội hình hiện đọc lịch sử và kiểm tra lại membership. Phần gửi tin nhắn thuộc issue chat.
+Để dùng môi trường tích hợp, đặt `EXPO_PUBLIC_DISCOVERY_SOURCE=api` và `EXPO_PUBLIC_API_URL` theo môi trường rồi khởi động lại Metro. Khi hợp nhất nhánh Google OAuth, truyền hàm đọc token Supabase vào `ApplicationProviders` ở layout gốc. Tham số `forceRefresh=true` yêu cầu gọi `supabase.auth.refreshSession()` sau HTTP 401. Các build phát hành dùng HTTP theo OpenAPI. API ứng tuyển, CV và chat cần môi trường có các endpoint MVP và tài khoản kiểm thử có vai trò tương ứng. Chat từ đội hình dùng cùng màn hội thoại với hộp Tin nhắn.
 
 Kết quả kiểm tra nghiệp vụ của bản trước khi chỉnh giao diện theo Figma
 
@@ -138,3 +138,27 @@ Kết quả sau khi chỉnh giao diện theo Figma
 | Sửa vai trò thành Mobile Designer Lead, mở xác nhận rồi đóng bài | Tên mới hiển thị, bài chuyển sang Đã đóng tuyển, hạn mức tăng từ 1 lên 2 suất. |
 | Đăng thêm cho Green Mobile từ màn quản lý | Form chọn đúng đội. Nhập 3 suất bị từ chối, đổi thành 2 suất thì mở được bản xem trước. Bước xác nhận cuối còn chờ vì phiên kiểm thử Android dừng trước khi gửi. |
 | Đề xuất mới và kiểm tra xuất hiện trong Tìm kiếm → Đội | Ca Android còn chờ. Ca contract đã xác nhận bài xuất hiện ở luồng tìm đội với cùng ID cuộc thi đang chờ, trong khi danh mục chỉ trả cuộc thi đã xác minh. |
+
+## Ca kiểm thử issue #12
+
+Expo Router chuyển ID từ bài tuyển, hồ sơ, đội hình và thông báo sang feature messaging. Với bản dev mặc định, mock dùng DTO sinh từ MVP và chia sẻ dữ liệu đội hình, đơn ứng tuyển và hai vai trò demo. Mở **Trang chủ → Tin nhắn** để xem hội thoại và yêu cầu đã nhận hoặc đã gửi. Bản dev với `EXPO_PUBLIC_DISCOVERY_SOURCE=api` và bản phát hành gọi REST theo `EXPO_PUBLIC_API_URL`.
+
+Ứng dụng tải tin khi mở hội thoại, mỗi 5 giây khi màn hình có focus và app ở foreground, và khi app trở lại foreground. Khi có khoảng trống giữa hai lần đồng bộ, ViewModel duyệt cursor đến mốc đã tải và gộp theo ID. Thử gửi lại sau lỗi kết nối dùng cùng key và payload trong cửa sổ 24 giờ. Khi API thu hồi quyền, màn chat bỏ lịch sử trong bộ nhớ. Thao tác đánh dấu thông báo đã đọc chạy độc lập với việc mở đích.
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| `npm run typecheck` | Đạt |
+| `npm run lint` | Đạt |
+| `npm run test:discovery-contract` | 5/5 |
+| `npm run test:applications-contract` | 12/12, gồm bốn ca mới cho chat, thông báo, HTTP và đồng bộ qua nhiều trang |
+
+Đã đối chiếu các route chat với controller upstream Multition API tại `f7f29e2`. Bản đó có endpoint yêu cầu chat, hội thoại và tin nhắn. Hai endpoint hộp thông báo `GET /v1/notifications` và `PATCH /v1/notifications/{notificationId}` vẫn cần runtime bàn giao. Tích hợp với hệ thống dùng phiên Supabase qua `ApplicationProviders` cần bản mobile có OAuth và tài khoản kiểm thử.
+
+### Thao tác Android
+
+| Thao tác | Kết quả đã kiểm chứng |
+| --- | --- |
+| Mở Tin nhắn, nhận yêu cầu và chấp nhận. Mở hội thoại riêng và kiểm tra lời mở đầu. | Contract đạt, tạo một hội thoại và một bản sao lời mở đầu. Android chờ xác nhận. |
+| Gửi tin, mất phản hồi rồi chọn **Thử lại**. Đưa app xuống nền rồi mở lại. | Contract đạt cho replay cùng key, chỉ có một tin và một thông báo. Đồng bộ qua nhiều trang đã qua test. Foreground trên Android chờ xác nhận. |
+| Từ thông báo tin nhắn, mở chat đội. Rời đội rồi mở lại thông báo. | Contract đạt, đích trả 404 cho đọc và gửi, thông báo vẫn đánh dấu đã đọc được. Giao diện thu hồi lịch sử trên Android chờ xác nhận. |
+| Mở thông báo yêu cầu chat hoặc đơn ứng tuyển và quay lại bộ lọc **Chưa đọc**. | HTTP contract đạt cho GET và PATCH của thông báo. Điều hướng và trạng thái bộ lọc trên Android chờ xác nhận. |

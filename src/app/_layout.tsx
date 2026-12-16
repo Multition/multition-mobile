@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Tabs } from 'expo-router';
+import { Tabs, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet } from 'react-native';
 
@@ -7,14 +7,17 @@ import { ApplicationProviders } from '@/features/applications/source';
 import { colors, Icon } from '@/features/discovery/ui';
 
 export default function RootLayout() {
+  const [section, screen] = useSegments();
+  const inConversation = (section === 'messaging' && screen === 'conversation') ||
+    (section === 'activity' && screen === 'team-chat');
   return (
     <ApplicationProviders>
       <StatusBar style="dark" />
-      <Tabs initialRouteName="home" screenOptions={{
+      <Tabs initialRouteName="home" backBehavior="history" screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.teal,
         tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.border },
+        tabBarStyle: inConversation ? { display: 'none' } : { backgroundColor: colors.paper, borderTopColor: colors.border },
         tabBarLabelStyle: { fontSize: 11, fontWeight: '500' },
       }}>
         <Tabs.Screen name="home" options={{
@@ -42,6 +45,7 @@ export default function RootLayout() {
           title: 'Cá nhân',
           tabBarIcon: ({ color }) => <Icon name="activity" color={color} />,
         }} />
+        <Tabs.Screen name="messaging" options={{ href: null }} />
         <Tabs.Screen name="index" options={{ href: null }} />
         <Tabs.Screen name="+not-found" options={{ href: null }} />
       </Tabs>
