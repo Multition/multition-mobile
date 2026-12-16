@@ -128,7 +128,7 @@ Chế độ API gửi request theo OpenAPI MVP. Luồng nộp đơn, xét đơn 
 
 `npm run test:applications-contract` kiểm tra lớp HTTP, Problem Details, làm mới token, retry và các chuyển trạng thái khó tái lập bằng thao tác tuần tự.
 
-Để dùng môi trường tích hợp, đặt `EXPO_PUBLIC_DISCOVERY_SOURCE=api` và `EXPO_PUBLIC_API_URL` theo môi trường rồi khởi động lại Metro. Khi hợp nhất nhánh Google OAuth, truyền hàm đọc token Supabase vào `ApplicationProviders` ở layout gốc. Tham số `forceRefresh=true` yêu cầu gọi `supabase.auth.refreshSession()` sau HTTP 401. Các build phát hành dùng HTTP theo OpenAPI. API ứng tuyển, CV và chat cần môi trường có các endpoint MVP và tài khoản kiểm thử có vai trò tương ứng. Màn chat từ đội hình hiện đọc lịch sử và kiểm tra lại membership. Phần gửi tin nhắn thuộc issue chat.
+Để dùng môi trường tích hợp, đặt `EXPO_PUBLIC_DISCOVERY_SOURCE=api` và `EXPO_PUBLIC_API_URL` rồi khởi động lại Metro. Layout truyền phiên Supabase vào `ApplicationProviders`. HTTP client thử lại một lần khi phiên cấp token mới sau HTTP 401. Bản phát hành dùng HTTP theo OpenAPI. API ứng tuyển, CV và chat cần môi trường có các endpoint MVP và tài khoản kiểm thử có vai trò tương ứng. Màn chat từ đội hình hiện đọc lịch sử và kiểm tra lại membership. Phần gửi tin nhắn thuộc issue chat.
 
 Kết quả kiểm tra nghiệp vụ của bản trước khi chỉnh giao diện theo Figma
 
@@ -148,11 +148,11 @@ Kết quả sau khi chỉnh giao diện theo Figma
 
 ## Ca kiểm thử issue #9
 
-Đăng, sửa và đóng bài trong chế độ API phụ thuộc [API bài tuyển](https://github.com/Multition/multition-api/issues/10) và [API đề xuất cuộc thi](https://github.com/Multition/multition-api/issues/11).
+NestJS đã có API đăng, sửa, đóng và tạo đề xuất cuộc thi khi đăng bài. Luồng chọn đội và quản lý bài trên app còn cần API danh sách đội, chi tiết đội và danh sách bài của đội. [PR backend đăng tuyển](https://github.com/Multition/multition-api/pull/21)
 
 - **Nguồn dữ liệu.** Expo Go trên Android Emulator 17 dùng mock typed MVP. Bài mới, đội, Search và danh sách đơn dùng cùng dữ liệu trong phiên chạy.
 - **Kiểm tra tự động.** `npm run typecheck` và `npm run lint` đạt. `npm run test:discovery-contract` đạt 5/5 và `npm run test:applications-contract` đạt 8/8. Các ca bổ sung kiểm tra giữ ID khi tái sử dụng đề xuất, retry cùng idempotency key, khóa vai trò/số suất sau khi có đơn, đóng đơn đang chờ và lỗi `TEAM_CAPACITY_EXCEEDED` khi tranh suất cuối. HTTP fixture kiểm tra header, payload, method và Problem Details.
-- **API tích hợp.** Chế độ `EXPO_PUBLIC_DISCOVERY_SOURCE=api` dùng `GET /v1/competitions`, `GET /v1/me/teams?role=CAPTAIN` và `GET /v1/teams/{teamId}` cùng các endpoint tạo, sửa, đóng và liệt kê bài theo OpenAPI MVP. Kiểm thử với server thật còn chờ API nghiệp vụ và hàm cấp/làm mới token Supabase được truyền vào `ApplicationProviders`.
+- **Kiểm tra HTTP local.** Client mobile đã gọi NestJS với PostgreSQL và token test để đăng bài kèm đề xuất, gửi lại cùng key, tìm bài, sửa nội dung, kiểm tra quyền trưởng đội và đóng bài. Mở luồng quản lý trên app còn cần `GET /v1/me/teams?role=CAPTAIN`, `GET /v1/teams/{teamId}` và `GET /v1/teams/{teamId}/recruitment-posts`.
 
 | Thao tác trên Android | Kết quả |
 | --- | --- |
