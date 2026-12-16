@@ -130,7 +130,7 @@ Chế độ API gửi request theo OpenAPI MVP. Luồng nộp đơn, xét đơn 
 
 `npm run test:applications-contract` kiểm tra lớp HTTP, Problem Details, làm mới token, retry và các chuyển trạng thái khó tái lập bằng thao tác tuần tự.
 
-Để dùng môi trường tích hợp, đặt `EXPO_PUBLIC_DISCOVERY_SOURCE=api` và `EXPO_PUBLIC_API_URL` rồi khởi động lại Metro. Layout truyền phiên Supabase vào `ApplicationProviders`. HTTP client thử lại một lần khi phiên cấp token mới sau HTTP 401. Bản phát hành dùng HTTP theo OpenAPI. API ứng tuyển, CV và chat cần môi trường có các endpoint MVP và tài khoản kiểm thử có vai trò tương ứng. Màn chat từ đội hình hiện đọc lịch sử và kiểm tra lại membership. Phần gửi tin nhắn thuộc issue chat.
+Để dùng môi trường tích hợp, đặt `EXPO_PUBLIC_DISCOVERY_SOURCE=api` và `EXPO_PUBLIC_API_URL` rồi khởi động lại Metro. Layout truyền phiên Supabase vào `ApplicationProviders`. HTTP client thử lại một lần khi phiên cấp token mới sau HTTP 401. Bản phát hành dùng HTTP theo OpenAPI. Chat từ đội hình mở cùng màn hội thoại với hộp Tin nhắn. Hồ sơ đầy đủ và các thao tác tải hoặc đổi chia sẻ CV cần API của issue hồ sơ/CV.
 
 Kết quả kiểm tra nghiệp vụ của bản trước khi chỉnh giao diện theo Figma
 
@@ -162,3 +162,29 @@ Chế độ API hỗ trợ chọn đội đang quản lý, mở đội hình và
 | Sửa vai trò thành Mobile Designer Lead, mở xác nhận rồi đóng bài | Tên mới hiển thị, bài chuyển sang Đã đóng tuyển, hạn mức tăng từ 1 lên 2 suất. |
 | Đăng thêm cho Green Mobile từ màn quản lý | Form chọn đúng đội. Nhập 3 suất bị từ chối, đổi thành 2 suất thì mở được bản xem trước. Bước xác nhận cuối còn chờ vì phiên kiểm thử Android dừng trước khi gửi. |
 | Đề xuất mới và kiểm tra xuất hiện trong Tìm kiếm → Đội | Ca Android còn chờ. Ca contract đã xác nhận bài xuất hiện ở luồng tìm đội với cùng ID cuộc thi đang chờ, trong khi danh mục chỉ trả cuộc thi đã xác minh. |
+
+## Ca kiểm thử issue #12
+
+Expo Router chuyển ID từ bài tuyển, hồ sơ, đội hình và thông báo sang feature messaging. Ở bản dev với `EXPO_PUBLIC_DISCOVERY_SOURCE=mock`, mock dùng DTO sinh từ MVP và chia sẻ dữ liệu đội hình, đơn ứng tuyển và hai vai trò demo. Mở **Trang chủ → Tin nhắn** để xem hội thoại và yêu cầu đã nhận hoặc đã gửi. Bản dev với `EXPO_PUBLIC_DISCOVERY_SOURCE=api` và bản phát hành gọi REST theo `EXPO_PUBLIC_API_URL`.
+
+Ứng dụng tải tin khi mở hội thoại, mỗi 5 giây khi màn hình có focus và app ở foreground, và khi app trở lại foreground. Khi có khoảng trống giữa hai lần đồng bộ, ViewModel duyệt cursor đến mốc đã tải và gộp theo ID. Thử gửi lại sau lỗi kết nối dùng cùng key và payload trong cửa sổ 24 giờ. Khi API thu hồi quyền, màn chat bỏ lịch sử trong bộ nhớ. Thao tác đánh dấu thông báo đã đọc chạy độc lập với việc mở đích.
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| `npm run typecheck` | Đạt |
+| `npm run lint` | Đạt |
+| `npm run test:discovery-contract` | 6/6 |
+| `npm run test:applications-contract` | 12/12, gồm bốn ca mới cho chat, thông báo, HTTP và đồng bộ qua nhiều trang |
+
+Chat, thông báo và ứng tuyển dùng chung phiên Supabase qua `ApplicationProviders` trong nhóm route đã xác thực. API thông báo đã có hai thao tác đọc hộp thư và đánh dấu đã đọc. Mở yêu cầu trò chuyện từ bài tuyển lấy người nhận từ bản ghi bài tuyển. Mở từ hồ sơ dùng API hồ sơ khi được bàn giao.
+
+Kiểm thử HTTP với NestJS, PostgreSQL và token thử nghiệm đã đi qua yêu cầu chat riêng, nộp và rút đơn, xác minh và duyệt đơn, gửi tin trong đội, đọc thông báo và thu hồi quyền chat sau khi rời đội. [API ứng tuyển và đội hình](https://github.com/Multition/multition-api/pull/25)
+
+### Thao tác Android
+
+| Thao tác | Kết quả đã kiểm chứng |
+| --- | --- |
+| Mở Tin nhắn, nhận yêu cầu và chấp nhận. Mở hội thoại riêng và kiểm tra lời mở đầu. | Dev client trên Android API 37 mở yêu cầu từ hộp thông báo, chấp nhận và chuyển sang chat riêng có lời mở đầu. |
+| Gửi tin, mất phản hồi rồi chọn **Thử lại**. Đưa app xuống nền rồi mở lại. | Đã gửi khi bàn phím mở và gửi lại sau khi mô phỏng mất phản hồi trên Android. Hội thoại còn đúng một tin sau khi quay lại app. Đồng bộ qua nhiều trang đã qua test contract. |
+| Từ thông báo tin nhắn, mở chat đội. Rời đội rồi mở lại thông báo. | Contract đạt, đích trả 404 cho đọc và gửi, thông báo vẫn đánh dấu đã đọc được. Giao diện thu hồi lịch sử trên Android chờ xác nhận. |
+| Mở thông báo yêu cầu chat hoặc đơn ứng tuyển và quay lại bộ lọc **Chưa đọc**. | Đã mở yêu cầu chat từ bộ lọc Chưa đọc trên Android và xác nhận thông báo rời danh sách khi quay lại. Đích đơn đã kiểm tra qua HTTP. |

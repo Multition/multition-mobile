@@ -10,7 +10,7 @@ globalThis.__DEV__ = true;
 await import('./fixtures/discovery-http.mjs');
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === '../discovery/mock' || specifier === '../../lib/api') {
+    if (['../discovery/mock', '../../lib/api', '../messaging/api', '../messaging/mock'].includes(specifier)) {
       return nextResolve(`${specifier}.ts`, context);
     }
     return nextResolve(specifier, context);
@@ -230,4 +230,118 @@ test('HTTP recruitment writes send MVP methods, captain scope and the publicatio
   await api.editPost('post/id', edit);
   await api.closePost('post/id');
   assert.equal(expected.length, 0);
+});
+
+test('chat request replay, recipient decision and message retry preserve one opening and one notification', async (t) => {
+  const { store, applicant, captain } = setup(t);
+  const opening = { recipientId: mockCaptain.id, recruitmentPostId: nova.id, text: 'Chào đội Nova!' };
+  const openingKey = randomUUID();
+  store.loseNextResponse();
+  await assert.rejects(applicant.sendChatRequest(opening, openingKey), TypeError);
+  const request = await applicant.sendChatRequest(opening, openingKey);
+  assert.equal((await captain.chatRequests('RECEIVED', undefined, signal)).items.filter((item) => item.id === request.id).length, 1);
+  await assert.rejects(applicant.decideChatRequest(request.id, 'ACCEPT'), { status: 403 });
+  await assert.rejects(captain.sendChatRequest({ recipientId: mockApplicant.id, text: 'Chào bạn!' }, randomUUID()), {
+    code: 'CHAT_REQUEST_PENDING', resource: { kind: 'CHAT_REQUEST', id: request.id },
+  });
+  const { conversationId } = await captain.decideChatRequest(request.id, 'ACCEPT');
+  assert.equal((await captain.decideChatRequest(request.id, 'ACCEPT')).conversationId, conversationId);
+  assert.equal((await applicant.conversation(conversationId, signal)).peer.id, mockCaptain.id);
+  assert.deepEqual((await captain.messages(conversationId, undefined, signal)).items.map((message) => message.text), [opening.text]);
+  const key = randomUUID();
+  const payload = { text: 'Hẹn cả đội tối nay.' };
+  store.loseNextResponse();
+  await assert.rejects(applicant.sendMessage(conversationId, payload, key), TypeError);
+  const message = await applicant.sendMessage(conversationId, payload, key);
+  assert.equal((await captain.messages(conversationId, undefined, signal)).items.filter((item) => item.id === message.id).length, 1);
+  const before = await captain.notifications(true, undefined, signal);
+  const [notification] = before.items.filter((item) => item.type === 'MESSAGE_RECEIVED');
+  assert.equal(before.items.filter((item) => item.type === 'MESSAGE_RECEIVED').length, 1);
+  assert.deepEqual(notification.target, { kind: 'CONVERSATION', id: conversationId });
+  await assert.rejects(applicant.markRead(notification.id), { status: 404 });
+  const marked = await captain.markRead(notification.id);
+  assert(marked.readAt);
+  assert.equal((await captain.markRead(notification.id)).readAt, marked.readAt);
+  assert.equal((await captain.notifications(true, undefined, signal)).unreadCount, before.unreadCount - 1);
+});
+
+test('notification remains readable after roster revocation while conversation and writes return 404', async (t) => {
+  const { applicant, captain } = setup(t);
+  const application = await applicant.submit(nova.id, {}, randomUUID());
+  await captain.decide(application.id, 'ACCEPT');
+  const team = await applicant.team(nova.team.id, signal);
+  const id = team.conversationId;
+  await captain.sendMessage(id, { text: 'Lịch họp mới.' }, randomUUID());
+  const { items } = await applicant.notifications(true, undefined, signal);
+  const event = items.find((item) => item.type === 'MESSAGE_RECEIVED');
+  assert.equal(event.target.id, id);
+  await applicant.removeMember(team.team.id, team.membership.id);
+  assert((await applicant.markRead(event.id)).readAt);
+  await assert.rejects(applicant.conversation(id, signal), { status: 404 });
+  await assert.rejects(applicant.messages(id, undefined, signal), { status: 404 });
+  await assert.rejects(applicant.sendMessage(id, { text: 'Tin nhắn muộn' }, randomUUID()), { status: 404 });
+});
+
+test('chat HTTP serializes endpoint parameters, decisions, retries and notification PATCH', async (t) => {
+  const token = 'chat-fixture-token';
+  const key = randomUUID();
+  const id = 'id/100';
+  const input = { recipientId: 'recipient', recruitmentPostId: 'post', text: 'Mở lời' };
+  const message = { text: 'Xin chào' };
+  const expected = [
+    ['GET', '/v1/chat-requests?direction=RECEIVED&cursor=c%2B', undefined, null],
+    ['POST', '/v1/chat-requests', input, key],
+    ['GET', '/v1/chat-requests/id%2F100', undefined, null],
+    ['POST', '/v1/chat-requests/id%2F100/decision', { decision: 'BLOCK' }, null],
+    ['GET', '/v1/conversations', undefined, null],
+    ['GET', '/v1/conversations/id%2F100', undefined, null],
+    ['GET', '/v1/conversations/id%2F100/messages?cursor=next', undefined, null],
+    ['POST', '/v1/conversations/id%2F100/messages', message, key],
+    ['POST', '/v1/conversations/id%2F100/messages', message, key],
+    ['GET', '/v1/notifications?unreadOnly=true', undefined, null],
+    ['PATCH', '/v1/notifications/id%2F100', { read: true }, null],
+  ];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const request = new Request(url, init);
+    const target = new URL(request.url);
+    const [method, path, body, sentKey] = expected.shift();
+    assert.equal(target.pathname + target.search, path);
+    assert.equal(request.method, method);
+    assert.equal(request.headers.get('Authorization'), `Bearer ${token}`);
+    assert.equal(request.headers.get('Idempotency-Key'), sentKey);
+    assert.deepEqual(request.body ? await request.json() : undefined, body);
+    return Response.json({});
+  });
+  const api = createApplicationsApi(() => token);
+  await api.chatRequests('RECEIVED', 'c+', signal);
+  await api.sendChatRequest(input, key);
+  await api.chatRequest(id, signal);
+  await api.decideChatRequest(id, 'BLOCK');
+  await api.conversations(undefined, signal);
+  await api.conversation(id, signal);
+  await api.messages(id, 'next', signal);
+  await api.sendMessage(id, message, key);
+  await api.sendMessage(id, message, key);
+  await api.notifications(true, undefined, signal);
+  await api.markRead(id);
+  assert.equal(expected.length, 0);
+});
+
+test('polling fills a multi-page gap to the previous anchor and keeps the older cursor', async () => {
+  const { syncHistory } = await import('../src/features/messaging/history.ts');
+  const item = (id) => ({ id: String(id), createdAt: new Date(id * 1000).toISOString() });
+  const old = { items: [item(3), item(2)], nextCursor: 'older' };
+  const steps = [undefined, 'next', 'anchor'];
+  const pages = [
+    { items: [item(8), item(7)], nextCursor: 'next' },
+    { items: [item(6), item(5)], nextCursor: 'anchor' },
+    { items: [item(4), item(3)], nextCursor: 'unused' },
+  ];
+  const history = await syncHistory(async (cursor) => {
+    assert.equal(cursor, steps.shift());
+    return pages.shift();
+  }, old);
+  assert.deepEqual(history.items.map((message) => message.id), ['8', '7', '6', '5', '4', '3', '2']);
+  assert.equal(history.nextCursor, 'older');
+  assert.equal(pages.length, 0);
 });

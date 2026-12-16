@@ -1,1 +1,1 @@
-export { TeamChatRoute as default } from '@/features/applications/routes';
+export { ConversationRoute as default } from '@/features/messaging/routes';

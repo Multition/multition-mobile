@@ -1,6 +1,8 @@
 import { requestApiJson, type GetAccessToken } from '@/lib/api';
 import type { components, paths } from '@/types/generated/mvp-v1';
 
+import { createMessagingApi, type MessagingApi } from '../messaging/api';
+
 type Schemas = components['schemas'];
 export type Application = Schemas['Application'];
 export type ApplicationPage = Schemas['ApplicationPage'];
@@ -16,9 +18,8 @@ export type PublishPostInput = Schemas['PublishRecruitmentPostInput'];
 export type EditPostInput = Schemas['UpdateRecruitmentPostInput'];
 export type Me = Schemas['Me'];
 export type Profile = Schemas['Profile'];
-export type Message = Schemas['Message'];
 
-export type ApplicationsApi = {
+export type ApplicationsApi = MessagingApi & {
   me(signal: AbortSignal): Promise<Me>;
   profile(userId: string, signal: AbortSignal): Promise<Profile>;
   myApplications(cursor: string | undefined, signal: AbortSignal): Promise<ApplicationPage>;
@@ -36,7 +37,6 @@ export type ApplicationsApi = {
   editPost(postId: string, input: EditPostInput): Promise<ManagedPost>;
   closePost(postId: string): Promise<ManagedPost>;
   removeMember(teamId: string, membershipId: string): Promise<void>;
-  messages(conversationId: string, cursor: string | undefined, signal: AbortSignal): Promise<Schemas['MessagePage']>;
 };
 
 function path(template: keyof paths, parameters: Record<string, string> = {}) {
@@ -57,6 +57,7 @@ export function createApplicationsApi(getAccessToken?: GetAccessToken): Applicat
   }
 
   return {
+    ...createMessagingApi(request),
     me: (signal) => request('/v1/me', {}, { signal }),
     profile: (userId, signal) => request('/v1/profiles/{userId}', { userId }, { signal }),
     myApplications: (cursor, signal) => request('/v1/me/applications', {}, { query: { cursor }, signal }),
@@ -85,7 +86,5 @@ export function createApplicationsApi(getAccessToken?: GetAccessToken): Applicat
     removeMember: (teamId, membershipId) => request('/v1/teams/{teamId}/members/{membershipId}', { teamId, membershipId }, {
       method: 'DELETE',
     }),
-    messages: (conversationId, cursor, signal) =>
-      request('/v1/conversations/{conversationId}/messages', { conversationId }, { query: { cursor }, signal }),
   };
 }

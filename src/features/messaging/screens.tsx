@@ -1,0 +1,344 @@
+import { Image } from 'expo-image';
+import { useState, type PropsWithChildren } from 'react';
+import {
+  FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Avatar, Body, Button, ConfirmSheet, Failure, Heading, LoadState, Notice, Page, PageItems, Panel } from '@/features/applications/ui';
+import { Badge, colors, MoreResults } from '@/features/discovery/ui';
+import { ApiError } from '@/lib/api';
+
+import type { Decision, InboxNotification, Target, User } from './api';
+import {
+  conversationName, useConversationViewModel, useConversationsViewModel, useNotificationsViewModel,
+  useOpeningViewModel, useRequestsViewModel, useRequestViewModel,
+} from './view-models';
+
+const artwork = {
+  people: [require('@/assets/images/messaging/people.svg'), 18.4399, 17.5939],
+  person: [require('@/assets/images/messaging/person.svg'), 14.645, 18.3365],
+  team: [require('@/assets/images/messaging/team.svg'), 20.0832, 15.5167],
+  chat: [require('@/assets/images/messaging/chat.svg'), 19.8332, 19.8332],
+  document: [require('@/assets/images/messaging/document.svg'), 16.7763, 18.3758],
+  search: [require('@/assets/images/messaging/search.svg'), 18.7006, 19.1201],
+  shield: [require('@/assets/images/messaging/shield.svg'), 14.391, 17.2133],
+  roster: [require('@/assets/images/messaging/roster.svg'), 20.0832, 15.5167],
+  revoked: [require('@/assets/images/messaging/revoked.svg'), 42.0452, 32.0818],
+  chevron: [require('@/assets/images/messaging/chevron.svg'), 10.8333, 6.16667],
+  back: [require('@/assets/images/messaging/back.svg'), 14.3333, 7.91667],
+} as const;
+
+function Art({ name }: { name: keyof typeof artwork }) {
+  const [source, width, height] = artwork[name];
+  const rotation = name === 'back' ? '90deg' : name === 'chevron' ? '-90deg' : undefined;
+  return <Image aria-hidden source={source} contentFit="contain"
+    style={{ width, height, transform: rotation ? [{ rotate: rotation }] : undefined }} />;
+}
+
+type Back = { back: () => void };
+type OpenTarget = { open: (target: Target) => void };
+
+const labels: Record<InboxNotification['type'], string> = {
+  APPLICATION_SUBMITTED: 'Có ứng viên mới',
+  APPLICATION_ACCEPTED: 'Đơn ứng tuyển đã được chấp nhận',
+  APPLICATION_REJECTED: 'Đơn ứng tuyển đã bị từ chối',
+  APPLICATION_WITHDRAWN: 'Ứng viên đã rút đơn',
+  APPLICATION_CLOSED: 'Đơn ứng tuyển đã đóng',
+  COMPETITION_VERIFIED: 'Cuộc thi đã được xác minh',
+  COMPETITION_REJECTED: 'Cuộc thi không được xác minh',
+  COMPETITION_MERGED: 'Cuộc thi đã được gộp',
+  CHAT_REQUEST_RECEIVED: 'Yêu cầu trò chuyện mới',
+  CHAT_REQUEST_ACCEPTED: 'Yêu cầu trò chuyện đã được chấp nhận',
+  MESSAGE_RECEIVED: 'Tin nhắn mới',
+};
+
+const requestLabels = { PENDING: 'Đang chờ phản hồi', ACCEPTED: 'Đã chấp nhận', CLOSED: 'Đã đóng' };
+
+function stamp(value: string) {
+  return new Date(value).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+function dayLabel(value: string) {
+  const date = new Date(value);
+  return date.toDateString() === new Date().toDateString() ? 'Hôm nay'
+    : date.toLocaleDateString('vi-VN', { day: 'numeric', month: 'long' });
+}
+
+function ListRow({ label, detail, glyph, unread, onPress }: {
+  label: string; detail?: string; glyph: keyof typeof artwork; unread?: boolean; onPress: () => void;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={unread ? `${label}, chưa đọc, ${detail ?? ''}` : undefined}
+    onPress={onPress} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
+    <View style={styles.tile}><Art name={glyph} /></View>
+    <View style={styles.rowText}>
+      <Text style={styles.rowTitle}>{label}</Text>
+      {detail && <Text style={styles.meta} numberOfLines={2}>{detail}</Text>}
+    </View>
+    {unread && <View style={styles.dot} />}
+    <Art name="chevron" />
+  </Pressable>;
+}
+
+function Segments({ labels, second, select }: {
+  labels: [string, string]; second: boolean; select: (second: boolean) => void;
+}) {
+  return <View style={styles.segments}>{labels.map((label, index) => {
+    const selected = second === (index === 1);
+    return <Pressable accessibilityRole="tab" accessibilityState={{ selected }} key={index}
+      onPress={() => select(index === 1)} style={[styles.segment, selected && styles.segmentActive]}>
+      <Text style={[styles.meta, styles.segmentLabel, selected && styles.teal]}>{label}</Text>
+    </Pressable>;
+  })}</View>;
+}
+
+function Guidance({ children }: PropsWithChildren) {
+  return <View style={styles.guidance}><Art name="shield" /><Text style={[styles.meta, styles.teal, styles.rowText]}>{children}</Text></View>;
+}
+
+function Person({ user, detail }: { user: User; detail?: string }) {
+  return <View style={styles.identity}><Avatar user={user} /><View style={styles.rowText}>
+    <Text style={styles.rowTitle}>{user.displayName}</Text>
+    {detail && <Text style={styles.meta} numberOfLines={2}>{detail}</Text>}
+  </View></View>;
+}
+
+export function NotificationsScreen({ open }: OpenTarget) {
+  const vm = useNotificationsViewModel();
+  return <Page title="Thông báo" white>
+    <Segments labels={['Tất cả', vm.unreadCount ? `Chưa đọc (${vm.unreadCount})` : 'Chưa đọc']}
+      second={vm.unread} select={vm.setUnread} />
+    {vm.failure && <Notice error>Chưa đánh dấu đã đọc. Hãy mở lại thông báo để thử lại.</Notice>}
+    <PageItems pages={vm.pages} empty={vm.unread ? 'Bạn đã đọc hết thông báo.' : 'Chưa có thông báo.'}>
+      {(item) => {
+        const index = vm.pages.items.indexOf(item);
+        const date = dayLabel(item.createdAt);
+        const showDate = index === 0 || dayLabel(vm.pages.items[index - 1].createdAt) !== date;
+        return <View key={item.id}>
+          {showDate && <Text style={styles.section}>{date}</Text>}
+          <ListRow label={labels[item.type]} unread={!item.readAt}
+            detail={[item.actor?.displayName, stamp(item.createdAt)].filter(Boolean).join(' · ')}
+            glyph={item.target.kind === 'CHAT_REQUEST' || item.target.kind === 'CONVERSATION' ? 'chat'
+              : item.type === 'APPLICATION_SUBMITTED' ? 'people' : 'document'}
+            onPress={() => {
+              if (vm.pending) return;
+              void vm.markRead(item);
+              open(item.target);
+            }} />
+        </View>;
+      }}
+    </PageItems>
+  </Page>;
+}
+
+export function ConversationsScreen({ back, open, requests }: Back & OpenTarget & { requests: () => void }) {
+  const vm = useConversationsViewModel();
+  return <Page title="Tin nhắn" back={back} white>
+    <View style={styles.search}><Art name="search" /><TextInput accessibilityLabel="Tìm cuộc trò chuyện"
+      placeholder="Tìm cuộc trò chuyện" placeholderTextColor={colors.muted} style={styles.searchInput}
+      value={vm.search} onChangeText={vm.setSearch} /></View>
+    <ListRow label="Yêu cầu trò chuyện" detail="Đã nhận và đã gửi" glyph="people" onPress={requests} />
+    <Text style={styles.section}>Cuộc trò chuyện</Text>
+    <PageItems pages={vm.pages} empty={vm.search ? 'Không tìm thấy cuộc trò chuyện.' : 'Chưa có cuộc trò chuyện.'}>
+      {(item) => <ListRow key={item.id} label={conversationName(item) + (item.kind === 'TEAM' ? ' · Nhóm đội' : '')}
+        detail={item.lastMessage ? `${item.lastMessage.sender.displayName} · ${item.lastMessage.text}` : 'Chưa có tin nhắn'}
+        glyph={item.kind === 'TEAM' ? 'team' : 'person'} onPress={() => open({ kind: 'CONVERSATION', id: item.id })} />}
+    </PageItems>
+    {!vm.pages.items.length && <MoreResults {...vm.pages} />}
+  </Page>;
+}
+
+export function RequestsScreen({ back, open }: Back & OpenTarget) {
+  const vm = useRequestsViewModel();
+  return <Page title="Yêu cầu trò chuyện" back={back} white>
+    <Guidance>Người lạ chỉ có thể gửi lời nhắn đầu tiên trước khi bạn chấp nhận.</Guidance>
+    <Segments labels={['Đã nhận', 'Đã gửi']} second={vm.direction === 'SENT'}
+      select={(sent) => vm.setDirection(sent ? 'SENT' : 'RECEIVED')} />
+    <PageItems pages={vm.pages} empty="Chưa có yêu cầu trò chuyện.">
+      {(item) => <Pressable accessibilityRole="button" key={item.id}
+        onPress={() => open({ kind: 'CHAT_REQUEST', id: item.id })}>
+        <Panel><Person user={vm.direction === 'SENT' ? item.recipient : item.sender} detail={item.text} />
+          <Badge tone={item.status === 'PENDING' ? 'warning' : 'neutral'}>{requestLabels[item.status]}</Badge>
+        </Panel>
+      </Pressable>}
+    </PageItems>
+  </Page>;
+}
+
+export function RequestScreen({ id, back, open }: Back & OpenTarget & { id?: string }) {
+  const vm = useRequestViewModel(id);
+  const [confirmation, setConfirmation] = useState<'IGNORE' | 'BLOCK' | null>(null);
+  async function decide(decision: Decision) {
+    setConfirmation(null);
+    const result = await vm.decide(decision);
+    if (result?.conversationId) open({ kind: 'CONVERSATION', id: result.conversationId });
+  }
+  if (vm.query.result.status !== 'ready') return <Page title="Yêu cầu trò chuyện" back={back} white>
+    <LoadState query={vm.query} empty="Không tìm thấy yêu cầu." />
+  </Page>;
+
+  const { request, received } = vm.query.result.data;
+  const canDecide = received && request.status === 'PENDING';
+  return <Page title={(received ? request.sender : request.recipient).displayName} back={back} white
+    footer={canDecide ? <Button label="Chấp nhận trò chuyện" disabled={vm.pending}
+      onPress={() => void decide('ACCEPT')} /> : undefined}>
+    <Panel><Person user={received ? request.sender : request.recipient} /></Panel>
+    <Badge tone={request.status === 'PENDING' ? 'warning' : 'neutral'}>
+      {canDecide ? 'Đang chờ bạn chấp nhận' : requestLabels[request.status]}
+    </Badge>
+    <Panel><Text style={styles.message}>{request.text}</Text></Panel>
+    {canDecide && <>
+      <Guidance>Chấp nhận để bắt đầu trò chuyện. Việc gia nhập đội được xử lý qua đơn ứng tuyển.</Guidance>
+      <Button label="Bỏ qua yêu cầu" tone="secondary" disabled={vm.pending} onPress={() => setConfirmation('IGNORE')} />
+      <Button label="Chặn người dùng" tone="secondary" disabled={vm.pending} onPress={() => setConfirmation('BLOCK')} />
+    </>}
+    {request.conversationId && <Button label="Mở cuộc trò chuyện"
+      onPress={() => open({ kind: 'CONVERSATION', id: request.conversationId! })} />}
+    <Failure failure={vm.failure} />
+    <ConfirmSheet action={confirmation && {
+      title: confirmation === 'BLOCK' ? 'Chặn người dùng?' : 'Bỏ qua yêu cầu?',
+      detail: confirmation === 'BLOCK' ? 'Người này sẽ không thể gửi yêu cầu trò chuyện mới cho bạn.'
+        : 'Người gửi có thể gửi lại yêu cầu sau 24 giờ.',
+      label: confirmation === 'BLOCK' ? 'Chặn người dùng' : 'Bỏ qua yêu cầu',
+      danger: confirmation === 'BLOCK',
+      run: () => void decide(confirmation),
+    }} cancel={() => setConfirmation(null)} pending={vm.pending} />
+  </Page>;
+}
+
+export function OpeningScreen({ recipientId, postId, back, open }: Back & OpenTarget & { recipientId?: string; postId?: string }) {
+  const vm = useOpeningViewModel(recipientId, postId);
+  const ready = vm.query.result.status === 'ready' ? vm.query.result.data : undefined;
+  return <Page title="Yêu cầu trò chuyện" back={back} white>
+    {!ready ? <LoadState query={vm.query} empty="Không tìm thấy người nhận." /> : ready.isSelf
+      ? <Notice>Bạn không thể gửi yêu cầu trò chuyện cho chính mình.</Notice> : <>
+        <Heading>{ready.name}</Heading>
+        <Guidance>Gửi một lời mở đầu. Bạn có thể tiếp tục nhắn tin sau khi người nhận chấp nhận.</Guidance>
+        <TextInput accessibilityLabel="Lời mở đầu" placeholder="Viết lời mở đầu" placeholderTextColor={colors.muted}
+          multiline value={vm.text} onChangeText={vm.setText}
+          editable={!vm.pending && !vm.retrying} style={[styles.input, styles.opening]} />
+        <Failure failure={vm.failure} />
+        {vm.expired && <Notice>Yêu cầu thử lại đã hết hạn. Kiểm tra mục Đã gửi trước khi gửi mới.</Notice>}
+        <Button label={vm.retrying ? 'Thử gửi lại' : 'Gửi yêu cầu'} disabled={vm.pending || !vm.text.trim()} onPress={() => {
+          void vm.submit().then((target) => { if (target) open(target); });
+        }} />
+        {vm.loseNextResponse && <Button label="Mất phản hồi lần gửi kế tiếp (demo)" tone="plain" onPress={vm.loseNextResponse} />}
+      </>}
+  </Page>;
+}
+
+export function ConversationScreen({ id, teamId, back, openTeam, notifications, home }: Back & {
+  id?: string; teamId?: string; openTeam: (id: string) => void; notifications: () => void; home: () => void;
+}) {
+  const vm = useConversationViewModel(id, teamId);
+  if (vm.blocked && vm.failure?.cause instanceof ApiError && vm.failure.cause.status !== 401) {
+    return <Page title="Cuộc trò chuyện" back={back}>
+      <Art name="revoked" />
+      <Heading>Không còn quyền truy cập</Heading>
+      <Body>Bạn cần có quyền tham gia để xem hoặc gửi tin nhắn trong cuộc trò chuyện này.</Body>
+      <Button label="Về thông báo" onPress={notifications} />
+      <Button label="Về trang chủ" tone="secondary" onPress={home} />
+    </Page>;
+  }
+  const { chat } = vm;
+  const problem = vm.failure;
+  if (!chat) return <Page title="Cuộc trò chuyện" back={back} white><LoadState empty="Không tìm thấy cuộc trò chuyện."
+    query={{ result: problem ? { status: 'error', error: problem.cause } : { status: 'loading' }, retry: vm.retry }} /></Page>;
+  const { conversation, userId, history } = chat;
+  return <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.chatFrame}>
+    <KeyboardAvoidingView behavior="padding" style={styles.chatFrame}>
+      <View style={styles.chatHeader}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={back} style={styles.iconButton}>
+          <Art name="back" />
+        </Pressable>
+        <Avatar user={conversation.peer ?? { displayName: conversationName(conversation), avatarUrl: null }} />
+        <Text accessibilityRole="header" style={[styles.rowTitle, styles.rowText]} numberOfLines={1}>
+          {conversationName(conversation)}
+        </Text>
+        {conversation.team && <Pressable accessibilityRole="button" accessibilityLabel="Xem đội hình"
+          style={[styles.iconButton, styles.roster]} onPress={() => openTeam(conversation.team!.id)}><Art name="roster" /></Pressable>}
+      </View>
+      {problem && <View style={styles.chatStatus}>
+        <Failure failure={problem} /><Button label="Đồng bộ lại" tone="plain" onPress={vm.retry} />
+      </View>}
+      <FlatList inverted={vm.items.length > 0} data={vm.items} keyExtractor={(item) => item.id}
+        style={styles.history} contentContainerStyle={styles.historyContent}
+        keyboardShouldPersistTaps="handled" maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 32 }}
+        ListEmptyComponent={<Body>Chưa có tin nhắn. Hãy bắt đầu cuộc trò chuyện.</Body>}
+        ListFooterComponent={history.nextCursor || vm.olderFailure ? <View style={styles.older}>
+          <Failure failure={vm.olderFailure} />
+          <Button label={vm.olderLoading ? 'Đang tải…' : 'Tải tin nhắn cũ hơn'}
+            tone="secondary" disabled={vm.olderLoading} onPress={vm.loadOlder} />
+        </View> : null}
+        renderItem={({ item }) => {
+          const own = item.sender.id === userId;
+          return <View style={[styles.bubble, own && styles.bubbleOwn]}>
+            {conversation.kind === 'TEAM' && <Text style={[styles.meta, own ? styles.onDark : styles.teal]}>
+              {own ? 'Bạn' : item.sender.displayName}
+            </Text>}
+            <Text style={[styles.message, own && styles.onDark]}>{item.text}</Text>
+            <Text style={[styles.meta, own && styles.onDark]}>{stamp(item.createdAt)}</Text>
+          </View>;
+        }} />
+      <View style={styles.composer}>
+        {vm.loseNextResponse && <Button label="Mất phản hồi lần gửi kế tiếp (demo)" tone="plain" onPress={vm.loseNextResponse} />}
+        <Failure failure={vm.sendFailure} />
+        {vm.expired && <Notice>Đã quá thời hạn thử lại. Kiểm tra lịch sử trước khi soạn tin mới.</Notice>}
+        <View style={styles.identity}>
+          <TextInput accessibilityLabel="Nhập tin nhắn" placeholder="Nhập tin nhắn" placeholderTextColor={colors.muted}
+            multiline value={vm.text} editable={!vm.retrying && !vm.pending}
+            onChangeText={vm.setText} style={[styles.input, styles.rowText]} />
+          {vm.retrying ? <Button label="Thử lại" disabled={vm.pending} onPress={() => void vm.submit()} />
+            : <Pressable accessibilityRole="button" accessibilityLabel="Gửi tin nhắn"
+              accessibilityState={{ disabled: vm.pending || !vm.text.trim() }} disabled={vm.pending || !vm.text.trim()}
+              onPress={() => void vm.submit()}
+              style={[styles.iconButton, styles.send, (vm.pending || !vm.text.trim()) && styles.pressed]}>
+              <Text style={styles.sendArrow}>↑</Text>
+            </Pressable>}
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  </SafeAreaView>;
+}
+
+const styles = StyleSheet.create({
+  listRow: { flexDirection: 'row', alignItems: 'center', minHeight: 65, gap: 12, paddingVertical: 10,
+    borderBottomWidth: 1, borderBottomColor: colors.border },
+  rowText: { flex: 1, gap: 4 },
+  rowTitle: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.ink },
+  pressed: { opacity: 0.55 },
+  meta: { fontSize: 12, lineHeight: 16, color: colors.muted },
+  section: { fontSize: 15, fontWeight: '600', color: colors.ink, paddingVertical: 5 },
+  tile: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.mint },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.teal },
+  segments: { flexDirection: 'row' },
+  segment: { flex: 1, paddingVertical: 12, alignItems: 'center', borderBottomWidth: 1, borderColor: colors.border },
+  segmentActive: { borderBottomWidth: 2, borderColor: colors.teal },
+  segmentLabel: { fontWeight: '600' },
+  teal: { color: colors.teal },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  guidance: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: colors.mint },
+  search: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10, minHeight: 48,
+    borderWidth: 1, borderColor: colors.border, borderRadius: 15, backgroundColor: colors.surface },
+  searchInput: { flex: 1, color: colors.ink, fontSize: 14 },
+  opening: { minHeight: 112, textAlignVertical: 'top' },
+  input: { color: colors.ink, borderColor: colors.border, borderWidth: 1, borderRadius: 12, minHeight: 50,
+    maxHeight: 150, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, backgroundColor: colors.paper },
+  chatFrame: { flex: 1, backgroundColor: colors.paper },
+  chatHeader: { paddingHorizontal: 24, minHeight: 56, flexDirection: 'row', gap: 8, alignItems: 'center' },
+  iconButton: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  roster: { backgroundColor: colors.surface, borderRadius: 22 },
+  history: { flex: 1, backgroundColor: colors.surface },
+  historyContent: { paddingHorizontal: 24, paddingVertical: 20 },
+  chatStatus: { paddingHorizontal: 24 },
+  older: { gap: 8, marginBottom: 10 },
+  bubble: { alignSelf: 'flex-start', maxWidth: '88%', marginBottom: 12, padding: 12, gap: 4,
+    backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.border, borderRadius: 18, borderBottomLeftRadius: 6 },
+  bubbleOwn: { alignSelf: 'flex-end', backgroundColor: colors.ink, borderColor: colors.ink,
+    borderBottomLeftRadius: 18, borderBottomRightRadius: 6 },
+  message: { color: colors.ink, fontSize: 14, lineHeight: 20 },
+  onDark: { color: colors.paper },
+  composer: { borderTopWidth: 1, borderColor: colors.border, paddingHorizontal: 24, paddingBottom: 12, paddingTop: 8, gap: 8 },
+  send: { backgroundColor: colors.teal },
+  sendArrow: { color: colors.paper, fontSize: 24, fontWeight: '600' },
+});

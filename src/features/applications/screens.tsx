@@ -11,7 +11,7 @@ import {
   Page, PageItems, Panel, palette, Row, Status,
 } from './ui';
 import {
-  useApplicantProfileViewModel, useApplicationViewModel, useChatViewModel, useManagedPostsViewModel,
+  useApplicantProfileViewModel, useApplicationViewModel, useManagedPostsViewModel,
   usePostApplicationsViewModel, useTeamViewModel,
 } from './view-models';
 
@@ -287,20 +287,9 @@ function Metric({ value, label }: { value: string; label: string }) {
   return <View style={styles.metric}><Label>{value}</Label><Body>{label}</Body></View>;
 }
 
-export function TeamChatScreen({ teamId, back }: Back & { teamId?: string }) {
-  const pages = useChatViewModel(teamId);
-  return <Page title="Chat nhóm" back={back} white>
-    <PageItems pages={pages} empty="Chưa có tin nhắn trong đội.">
-      {(message) => <Panel key={message.id}>
-        <Label>{message.sender.displayName}</Label>
-        <Body>{message.text}</Body>
-        <Body>{formatDate(message.createdAt)}</Body>
-      </Panel>}
-    </PageItems>
-  </Page>;
-}
-
-export function ApplicantProfileScreen({ applicationId, back }: Back & { applicationId?: string }) {
+export function ApplicantProfileScreen({ applicationId, back, requestChat }: Back & {
+  applicationId?: string; requestChat: (userId: string) => void;
+}) {
   const profile = useApplicantProfileViewModel(applicationId);
   const result = profile.result;
   const data = result.status === 'ready' ? result.data.data : null;
@@ -311,6 +300,7 @@ export function ApplicantProfileScreen({ applicationId, back }: Back & { applica
       {data.bio && <Body>{data.bio}</Body>}
       {data.goal && <Body>{data.goal}</Body>}
       {!!data.skills.length && <Body>{data.skills.join(' · ')}</Body>}
+      <Button label="Yêu cầu trò chuyện" tone="secondary" onPress={() => requestChat(result.data.userId)} />
     </Panel> : <LoadState query={profile} empty="Không tìm thấy hồ sơ." />}
   </Page>;
 }

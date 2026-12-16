@@ -5,7 +5,7 @@ import { MyApplicationsScreen, MyTeamsScreen, PersonalScreen, TrackedApplication
 import { ApplyScreen } from './apply-screen';
 import {
   ApplicantProfileScreen, ApplicationScreen, ManagedPostsScreen,
-  PostApplicationsScreen, TeamChatScreen, TeamScreen,
+  PostApplicationsScreen, TeamScreen,
 } from './screens';
 import { useApplicationsSource } from './source';
 
@@ -28,7 +28,7 @@ function useActivityNavigation() {
     openProfile: (applicationId: string) => router.push({ pathname: '/activity/profile', params: { applicationId } }),
     openPosts: (teamId: string) => router.push({ pathname: '/activity/managed-posts', params: { teamId } }),
     openPost: (postId: string) => router.push({ pathname: '/activity/post-applications', params: { postId } }),
-    openChat: (teamId: string) => router.push({ pathname: '/activity/team-chat', params: { teamId } }),
+    openChat: (teamId: string) => router.push({ pathname: '/messaging/conversation', params: { teamId } }),
   };
 }
 
@@ -84,9 +84,11 @@ export function MyTeamsRoute() {
 }
 
 export function ApplicationRoute() {
-  const { id } = useLocalSearchParams();
+  const { id, fromNotifications } = useLocalSearchParams();
   const router = useRouter();
-  return <ApplicationScreen id={single(id)} {...useActivityNavigation()} decisionSaved={({ status, post }) => {
+  const navigation = useActivityNavigation();
+  return <ApplicationScreen id={single(id)} {...navigation}
+    back={fromNotifications === '1' ? () => router.dismissTo('/notifications') : navigation.back} decisionSaved={({ status, post }) => {
     if (status === 'ACCEPTED') {
       router.dismissTo({ pathname: '/activity/managed-posts', params: { teamId: post.team.id } });
     } else if (status === 'REJECTED') {
@@ -96,8 +98,14 @@ export function ApplicationRoute() {
 }
 
 export function TeamRoute() {
-  const { id } = useLocalSearchParams();
-  return <TeamScreen id={single(id)} {...useActivityNavigation()} />;
+  const { id, fromChat, fromNotifications } = useLocalSearchParams();
+  const navigation = useActivityNavigation();
+  const router = useRouter();
+  return <TeamScreen id={single(id)} {...navigation} back={() => {
+    if (fromNotifications === '1') router.dismissTo('/notifications');
+    else if (fromChat === '1' && router.canGoBack()) router.back();
+    else navigation.back();
+  }} />;
 }
 
 export function ManagedPostsRoute() {
@@ -115,12 +123,9 @@ export function PostApplicationsRoute() {
     processed={section === 'processed'} selectProcessed={(processed) => router.setParams({ section: processed ? 'processed' : 'pending' })} />;
 }
 
-export function TeamChatRoute() {
-  const { teamId } = useLocalSearchParams();
-  return <TeamChatScreen teamId={single(teamId)} {...useActivityNavigation()} />;
-}
-
 export function ApplicantProfileRoute() {
   const { applicationId } = useLocalSearchParams();
-  return <ApplicantProfileScreen applicationId={single(applicationId)} {...useActivityNavigation()} />;
+  const router = useRouter();
+  return <ApplicantProfileScreen applicationId={single(applicationId)} {...useActivityNavigation()}
+    requestChat={(recipientId) => router.push({ pathname: '/messaging/opening', params: { recipientId } })} />;
 }

@@ -167,10 +167,11 @@ const verificationLabels = {
   MERGED: 'Cuộc thi đã được gộp',
 } as const;
 
-export function RecruitmentScreen({ id, goBack, apply, applicationActions }: {
+export function RecruitmentScreen({ id, goBack, apply, applicationActions, requestChat }: {
   id?: string;
   goBack: () => void;
   apply: (postId: string, draft?: boolean) => void;
+  requestChat: (recipientId: string, postId: string) => void;
   applicationActions: (applicationId: string, verificationPending: boolean) => ReactNode;
 }) {
   const { result, retry } = useRecruitmentViewModel(id);
@@ -195,6 +196,9 @@ export function RecruitmentScreen({ id, goBack, apply, applicationActions }: {
       ? 'Bạn đã có đội trong cuộc thi này' : 'Bài tuyển đã dừng nhận đơn'} disabled={!canApply}
       onPress={() => apply(post.id, verificationPending)} />;
 
+  const chatAction = <Button label="Yêu cầu trò chuyện"
+    tone="plain" onPress={() => requestChat(post.captain.id, post.id)} />;
+
   if (verificationPending) {
     return <Page title="Bài tuyển" back={goBack} footer={footer}>
       <Panel>
@@ -213,6 +217,7 @@ export function RecruitmentScreen({ id, goBack, apply, applicationActions }: {
         <Body>{post.goal || post.description}</Body>
         {post.goal && post.description !== post.goal && <Body>{post.description}</Body>}
       </Panel>
+      {chatAction}
     </Page>;
   }
 
@@ -257,6 +262,7 @@ export function RecruitmentScreen({ id, goBack, apply, applicationActions }: {
             <Badge tone="neutral">{formatHours(post.commitment)}/tuần</Badge>
           </View>
         </View>
+        {chatAction}
         <Text style={styles.cardMeta}><Text style={styles.strong}>Hạn tuyển </Text>{formatDate(post.closesAt)}</Text>
         {canApply && <Button label="Thêm lời nhắn hoặc CV" tone="plain" onPress={() => apply(post.id, true)} />}
       </ScrollView>

@@ -21,3 +21,7 @@ Codex ghép ứng tuyển và khu vực Cá nhân vào điều hướng có xác
 Trong issue #9, Codex đối chiếu prototype với OpenAPI, hiện thực form đăng tuyển và đề xuất, màn xem trước và quản lý vòng đời bài. Codex dùng các kiểu MVP trong lớp HTTP và mock dùng chung với Search, bổ sung ca kiểm tra giữ ID, retry, quyền trưởng đội và tranh suất. Bằng chứng kiểm thử nằm trong [README](README.md#ca-kiểm-thử-issue-9). Trung xác nhận phần triển khai và mức đóng góp cuối cùng khi review.
 
 Codex ghép đăng tuyển, đề xuất cuộc thi và quản lý bài vào cùng nhóm route đã xác thực, giữ bộ dữ liệu mẫu dùng chung giữa các luồng.
+
+Trong issue #12, Codex đối chiếu Figma, OpenAPI và controller chat upstream, kiểm tra màn hình và ViewModel chat/thông báo, mock typed, lớp REST và các ca contract về retry, thu hồi quyền và cursor. Kết quả xác minh nằm trong [README](README.md#ca-kiểm-thử-issue-12).
+
+Codex hỗ trợ tích hợp các route chat và thông báo vào nhóm tab đã xác thực, giữ phiên Supabase và Sentry. Luồng nhắn từ bài tuyển dùng thông tin trưởng đội trong response của bài tuyển. Codex kiểm tra bằng client HTTP và emulator, đồng thời sửa bố cục màn chat để bàn phím Android không che nút gửi. Bảo Anh rà soát kết quả tích hợp.

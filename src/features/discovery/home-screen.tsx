@@ -6,12 +6,14 @@ import { useAuth } from '@/features/auth/auth-provider';
 
 import type { Category } from './api';
 import { usesMockDiscovery } from './source';
-import { categoryLabels, colors, CompetitionCard, MoreResults, QueryState } from './ui';
+import { categoryLabels, colors, CompetitionCard, Icon, MoreResults, QueryState } from './ui';
 import { useHomeViewModel } from './view-models';
 
 const categories = Object.keys(categoryLabels) as Category[];
 
-export function HomeScreen({ openCompetition }: { openCompetition: (id: string) => void }) {
+export function HomeScreen({ openCompetition, openMessages }: {
+  openCompetition: (id: string) => void; openMessages: () => void;
+}) {
   const { category, setCategory, competitions } = useHomeViewModel();
   const { userId, busy, error, signOut } = useAuth();
   const showSignOut = !usesMockDiscovery && Boolean(userId);
@@ -31,11 +33,17 @@ export function HomeScreen({ openCompetition }: { openCompetition: (id: string) 
             <View style={styles.brand}>
               <Image source={require('@/assets/images/multition-logo.png')} contentFit="contain" style={styles.logo} />
               <Text style={styles.brandText}>Multition</Text>
-              {showSignOut && (
-                <Pressable accessibilityRole="button" disabled={busy} onPress={() => void signOut()} style={styles.signOut}>
-                  <Text style={styles.signOutLabel}>Đăng xuất</Text>
+              <View style={styles.actions}>
+                <Pressable accessibilityRole="button" onPress={openMessages} style={styles.messages}>
+                  <Icon name="chat" color={colors.teal} />
+                  <Text style={styles.messagesText}>Tin nhắn</Text>
                 </Pressable>
-              )}
+                {showSignOut && (
+                  <Pressable accessibilityRole="button" disabled={busy} onPress={() => void signOut()} style={styles.signOut}>
+                    <Text style={styles.signOutLabel}>Đăng xuất</Text>
+                  </Pressable>
+                )}
+              </View>
             </View>
             {showSignOut && error && <Text accessibilityRole="alert" style={styles.authError}>{error}</Text>}
           </View>
@@ -99,13 +107,15 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
   },
+  actions: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', columnGap: 8 },
+  messages: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
+  messagesText: { color: colors.teal, fontSize: 13, fontWeight: '600' },
   brandText: {
     fontSize: 19,
     fontWeight: '800',
     color: colors.ink,
   },
   signOut: {
-    marginLeft: 'auto',
     minHeight: 44,
     justifyContent: 'center',
   },
