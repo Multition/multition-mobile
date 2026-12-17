@@ -3,7 +3,7 @@ import type { CompetitionReference } from '../discovery/api';
 import { ApiError } from '../../lib/api';
 
 import { createMessagingMock } from '../messaging/mock';
-import type { CvFile } from '../profile/api';
+import { MAX_CV_BYTES } from '../profile/api';
 
 import type {
   Application, ApplicationsApi, ManagedPost, Me, Membership, Post, PostDetail, Profile, SubmitInput, Team, User,
@@ -45,9 +45,12 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
   const profiles = new Map<string, Profile>();
   const cvs = new Map<string, NonNullable<Me['cv']>>(newApplicant ? [] : [[mockApplicant.id, cv]]);
   const cvFiles = new Map<string, string>();
-  const uploads = new Map<string, { file: CvFile; cvId: string }>();
+  const uploads = new Map<string, { fingerprint: string; cvId: string }>();
+  const hasProfile = (user: User) => !newApplicant || user.id !== mockApplicant.id || profiles.has(user.id);
 
   function revokeCv(userId: string, cvId: string) {
+    const uri = cvFiles.get(cvId);
+    if (uri?.startsWith('blob:')) URL.revokeObjectURL?.(uri);
     cvFiles.delete(cvId);
     for (const application of applications) {
       if (application.applicant.id === userId) application.cvShared = false;
@@ -217,8 +220,8 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
     return {
       ...messaging.apiFor(user),
       async me() {
-        return { userId, profile: newApplicant && userId === mockApplicant.id && !profiles.has(userId)
-          ? null : profile(user), cv: cvs.get(userId) ?? null, canModerateCompetitions: false };
+        return { userId, profile: hasProfile(user) ? profile(user) : null, cv: cvs.get(userId) ?? null,
+          canModerateCompetitions: false };
       },
       async profile(personId) {
         const saved = profiles.get(personId);
@@ -236,34 +239,35 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
         return saved;
       },
       async uploadCv(file, key) {
-        const requestKey = `${userId}:${key}`;
-        const previous = uploads.get(requestKey);
-        const current = cvs.get(userId);
-        if (previous) {
-          if (previous.file.name !== file.name || previous.file.uri !== file.uri || previous.file.size !== file.size) {
-            return conflict('IDEMPOTENCY_KEY_REUSED');
-          }
-          if (!current || previous.cvId !== current.id) return conflict('CV_NOT_CURRENT');
-          return current;
-        }
-        if (file.size > 5_000_000) throw new ApiError(413, 'PAYLOAD_TOO_LARGE');
-        if (!file.name.toLowerCase().endsWith('.pdf') || file.size <= 0 ||
+        if (!hasProfile(user)) throw new ApiError(403, 'PROFILE_REQUIRED');
+        const sizeBytes = file.size ?? file.file?.size ?? 125_000;
+        if (sizeBytes > MAX_CV_BYTES) throw new ApiError(413, 'PAYLOAD_TOO_LARGE');
+        if (!file.name.toLowerCase().endsWith('.pdf') || sizeBytes <= 0 ||
           (file.mimeType && !['application/pdf', 'application/octet-stream'].includes(file.mimeType))) {
           throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE');
         }
-        const saved = { id: id(), fileName: file.name, sizeBytes: file.size, uploadedAt: new Date().toISOString() };
+        const requestKey = `${userId}:${key}`;
+        const fingerprint = JSON.stringify([file.name, file.uri, sizeBytes, file.lastModified]);
+        const previous = uploads.get(requestKey);
+        const current = cvs.get(userId);
+        if (previous) {
+          if (previous.fingerprint !== fingerprint) return conflict('IDEMPOTENCY_KEY_REUSED');
+          if (!current || previous.cvId !== current.id) return conflict('CV_NOT_CURRENT');
+          return current;
+        }
+        const saved = { id: id(), fileName: file.name, sizeBytes, uploadedAt: new Date().toISOString() };
         if (current) revokeCv(userId, current.id);
         cvs.set(userId, saved);
         cvFiles.set(saved.id, file.uri);
-        uploads.set(requestKey, { file, cvId: saved.id });
+        uploads.set(requestKey, { fingerprint, cvId: saved.id });
         return saved;
       },
       async removeCv(cvId) {
-        if (cvs.get(userId)?.id !== cvId) return notFound();
+        if (cvs.get(userId)?.id !== cvId) return;
         revokeCv(userId, cvId);
         cvs.delete(userId);
       },
-      async ownCvLink() { return cvLinkFor(userId); },
+      async myCvLink() { return cvLinkFor(userId); },
       async myApplications(cursor) {
         for (const post of posts) projectPost(post);
         return page(applications.filter(own).map(shared), cursor);
@@ -467,5 +471,5 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
       sendChatRequest: (...args) => respond(api.sendChatRequest(...args)) };
   }
 
-  return { apiFor, posts, projectPost, viewPost, loseNextResponse: () => { loseResponse = true; } };
+  return { apiFor, posts, projectPost, viewPost, hasProfile, loseNextResponse: () => { loseResponse = true; } };
 }

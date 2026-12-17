@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { useState, type PropsWithChildren } from 'react';
 import {
-  FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View,
+  FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -211,7 +211,7 @@ export function OpeningScreen({ recipientId, postId, back, open }: Back & OpenTa
   const ready = vm.query.result.status === 'ready' ? vm.query.result.data : undefined;
   return <Page title="Yêu cầu trò chuyện" back={back} white>
     {!ready ? <LoadState query={vm.query} empty="Không tìm thấy người nhận." /> : ready.isSelf
-      ? <Notice>Đây là bài tuyển của bạn.</Notice> : <>
+      ? <Notice>Bạn không thể gửi yêu cầu trò chuyện cho chính mình.</Notice> : <>
         <Heading>{ready.name}</Heading>
         <Guidance>Gửi một lời mở đầu. Bạn có thể tiếp tục nhắn tin sau khi người nhận chấp nhận.</Guidance>
         <TextInput accessibilityLabel="Lời mở đầu" placeholder="Viết lời mở đầu" placeholderTextColor={colors.muted}
@@ -246,7 +246,7 @@ export function ConversationScreen({ id, teamId, back, openTeam, notifications, 
     query={{ result: problem ? { status: 'error', error: problem.cause } : { status: 'loading' }, retry: vm.retry }} /></Page>;
   const { conversation, userId, history } = chat;
   return <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.chatFrame}>
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.chatFrame}>
+    <KeyboardAvoidingView behavior="padding" style={styles.chatFrame}>
       <View style={styles.chatHeader}>
         <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={back} style={styles.iconButton}>
           <Art name="back" />

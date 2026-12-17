@@ -33,6 +33,20 @@ export const supabase = !authUnavailableReason && projectUrl && publishableKey
   })
   : null;
 
+export async function getSessionAccessToken(userId: string | null, rejectedToken?: string) {
+  if (!supabase || !userId) return null;
+
+  const auth = supabase.auth;
+  const { data: { session }, error } = await auth.getSession();
+  if (error) throw error;
+  if (session?.user.id !== userId) return null;
+  if (session.access_token !== rejectedToken) return session.access_token;
+
+  const { data: { session: refreshed }, error: refreshError } = await auth.refreshSession();
+  if (refreshError) throw refreshError;
+  return refreshed?.user.id === userId ? refreshed.access_token : null;
+}
+
 // Supabase uses Web Crypto for the PKCE verifier and S256 in its browser flow.
 export function enablePkceCrypto() {
   if (!globalThis.crypto) {
@@ -51,11 +65,4 @@ export function enablePkceCrypto() {
       },
     });
   }
-}
-
-export async function getSupabaseAccessToken(forceRefresh = false) {
-  if (!supabase) return null;
-  const { data, error } = forceRefresh ? await supabase.auth.refreshSession() : await supabase.auth.getSession();
-  if (error) throw error;
-  return data.session?.access_token ?? null;
 }

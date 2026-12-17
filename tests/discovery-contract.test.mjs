@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 const baseUrl = 'http://localhost:4000';
 process.env.EXPO_PUBLIC_API_URL = baseUrl;
+globalThis.__DEV__ = true;
 const { discoveryFixtureResponse, fixtureToken, mockDiscoveryApi } = await import('./fixtures/discovery-http.mjs');
 const { createDiscoveryApi } = await import('../src/features/discovery/api.ts');
 
@@ -133,6 +134,19 @@ test('HTTP client and fixture agree on the four MVP GET URLs and encode query pa
     error.status === 401 && error.code === 'UNAUTHENTICATED' && typeof error.requestId === 'string');
 
   assert.deepEqual(requests, [...responses.keys(), `/v1/recruitment-posts/${novaId}`]);
+});
+
+test('retries a discovery request once after its access token is replaced', async (t) => {
+  const seen = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const request = new Request(url, init);
+    seen.push(request.headers.get('Authorization'));
+    return discoveryFixtureResponse(request);
+  });
+
+  const api = createDiscoveryApi((rejectedToken) => rejectedToken === 'expired' ? fixtureToken : 'expired');
+  assert.equal((await api.getCompetition(campusId, signal)).id, campusId);
+  assert.deepEqual(seen, ['Bearer expired', `Bearer ${fixtureToken}`]);
 });
 
 test('HTTP fixture responds with complete Problem Details for authentication and bad routes', async () => {

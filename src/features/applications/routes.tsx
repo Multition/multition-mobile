@@ -69,6 +69,7 @@ export function ActivityRoute() {
   return <PersonalScreen editProfile={() => router.push('/activity/edit-profile')}
     manageCv={() => router.push('/activity/cv')} privacy={() => router.push('/activity/privacy')}
     signOut={usesMockDiscovery ? undefined : () => void auth.signOut()}
+    signingOut={auth.busy} signOutError={auth.error}
     myApplications={() => router.push('/activity/my-applications')}
     myTeams={() => router.push('/activity/my-teams')} />;
 }

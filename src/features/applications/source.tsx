@@ -11,17 +11,19 @@ type DemoSession = {
   captain: boolean;
   setCaptain: (value: boolean) => void;
   loseNextResponse: () => void;
+  hasProfile: boolean;
 };
 
+const newApplicant = process.env.EXPO_PUBLIC_MOCK_NEW_PROFILE === 'true';
 const Context = createContext<{ api: ApplicationsApi; demo?: DemoSession }>({ api: createApplicationsApi() });
 
 export function ApplicationProviders({ children, getAccessToken }: PropsWithChildren<{ getAccessToken?: GetAccessToken }>) {
   const [captain, setCaptain] = useState(false);
-  const [mock] = useState(() => usesMockDiscovery ? createApplicationsMock({ newApplicant: true }) : undefined);
+  const [mock] = useState(() => usesMockDiscovery ? createApplicationsMock({ newApplicant }) : undefined);
   const user = captain ? mockCaptain : mockApplicant;
   const session = useMemo(() => ({
     api: mock ? mock.apiFor(user) : createApplicationsApi(getAccessToken),
-    demo: mock ? { captain, setCaptain, loseNextResponse: mock.loseNextResponse } : undefined,
+    demo: mock ? { captain, setCaptain, loseNextResponse: mock.loseNextResponse, hasProfile: mock.hasProfile(user) } : undefined,
   }), [captain, user, mock, getAccessToken]);
 
   const discovery = useMemo(() => {

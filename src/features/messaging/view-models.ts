@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 import { useApplicationsSource } from '@/features/applications/source';
 import { uncertain, useOperation } from '@/features/applications/view-models';
 import { usePages, useRefreshOnFocus, useResource } from '@/features/discovery/queries';
+import { useDiscoveryApi } from '@/features/discovery/source';
 import { ApiError } from '@/lib/api';
 
 import type { Conversation, Decision, Direction, InboxNotification, Message, MessagingApi, Opening, Target } from './api';
@@ -108,10 +109,18 @@ function useSend<TInput, T>(send: (input: TInput, key: string) => Promise<T>, re
 
 export function useOpeningViewModel(recipientId?: string, recruitmentPostId?: string) {
   const { api, demo } = useApplicationsSource();
+  const discovery = useDiscoveryApi();
   const load = useCallback(async (signal: AbortSignal) => {
-    const [profile, me] = await Promise.all([api.profile(requireId(recipientId), signal), api.me(signal)]);
-    return { name: profile.data.displayName, isSelf: me.userId === recipientId };
-  }, [api, recipientId]);
+    const id = requireId(recipientId);
+    const [me, recipient] = await Promise.all([
+      api.me(signal),
+      recruitmentPostId
+        ? discovery.getPost(recruitmentPostId, signal).then(({ captain }) => captain)
+        : api.profile(id, signal).then((profile) => ({ id: profile.userId, displayName: profile.data.displayName })),
+    ]);
+    if (recipient.id !== id) throw new ApiError(404, 'NOT_FOUND');
+    return { name: recipient.displayName, isSelf: me.userId === id };
+  }, [api, discovery, recipientId, recruitmentPostId]);
   const query = useResource(load);
   const send = useSend((input: Opening, key) => api.sendChatRequest(input, key), query.retry);
   async function submit(): Promise<Target | undefined> {

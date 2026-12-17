@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Badge, formatDate, formatHours } from '@/features/discovery/ui';
+import { useAccount } from '@/features/profile/account';
 
 import type { Application } from './api';
 import { useApplicationsSource } from './source';
@@ -10,20 +11,20 @@ import {
   LoadState, Notice, Page, PageItems, Panel, palette, Row, Status, statuses,
 } from './ui';
 import {
-  useApplicationViewModel, useMyApplicationsViewModel, useMyProfileViewModel, useMyTeamsViewModel, usePostApplicationViewModel,
+  useApplicationViewModel, useMyApplicationsViewModel, useMyTeamsViewModel, usePostApplicationViewModel,
 } from './view-models';
 
-export function PersonalScreen({ myApplications, myTeams, editProfile, manageCv, privacy, signOut }: {
+export function PersonalScreen({ myApplications, myTeams, editProfile, manageCv, privacy, signOut, signingOut, signOutError }: {
   myApplications: () => void; myTeams: () => void; editProfile: () => void; manageCv: () => void;
-  privacy: () => void; signOut?: () => void;
+  privacy: () => void; signOut?: () => void; signingOut: boolean; signOutError: string | null;
 }) {
-  const me = useMyProfileViewModel();
+  const account = useAccount();
   const { demo } = useApplicationsSource();
   const [armed, setArmed] = useState(false);
-  const profile = me.result.status === 'ready' ? me.result.data.profile : null;
+  const profile = account.me?.profile;
 
   return <Page title="Cá nhân">
-    {!profile && <LoadState query={me} empty="Chưa có hồ sơ." />}
+    {!profile && <LoadState query={account} empty="Chưa có hồ sơ." />}
     {profile && <Panel>
       <View style={styles.identity}>
         <Avatar user={{ displayName: profile.data.displayName, avatarUrl: profile.avatarUrl }} />
@@ -41,11 +42,11 @@ export function PersonalScreen({ myApplications, myTeams, editProfile, manageCv,
     <View>
       <Row menu icon="people" title="Đội & bài đăng của tôi" subtitle="Quản lý tuyển thành viên" onPress={myTeams} />
       <Row menu icon="document" title="Ứng tuyển của tôi" subtitle="Theo dõi phản hồi từ các đội" onPress={myApplications} />
-      <Row menu icon="document" title="Bằng chứng năng lực" onPress={editProfile} />
       <Row menu icon="document" title="CV của tôi" onPress={manageCv} />
       <Row menu title="Quyền riêng tư" onPress={privacy} />
     </View>
-    {signOut && <Button label="Đăng xuất" tone="secondary" onPress={signOut} />}
+    {signOut && <Button label="Đăng xuất" tone="secondary" disabled={signingOut} onPress={signOut} />}
+    {signOut && signOutError && <Notice error>{signOutError}</Notice>}
     {demo && <Panel>
       <Body>{`Dữ liệu mẫu · ${demo.captain ? 'Trưởng đội' : 'Ứng viên'}`}</Body>
       <Button label={demo.captain ? 'Đổi sang ứng viên' : 'Đổi sang trưởng đội'} tone="secondary"

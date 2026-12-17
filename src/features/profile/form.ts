@@ -23,7 +23,7 @@ export const evidenceLabels: Record<ProfileSchemas['ProfileEvidence']['kind'], s
 export function isEvidenceUrl(value: string) {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password;
+    return value.startsWith('https://') && url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password;
   } catch {
     return false;
   }

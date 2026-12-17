@@ -3,36 +3,39 @@ import type { ComponentProps } from 'react';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Avatar, Body, Button, ConfirmSheet, Dialog, Failure, Heading, Label, LoadState, Notice, Page, Panel, Row, palette } from '@/features/applications/ui';
+import { Avatar, Body, Button, ConfirmSheet, Dialog, Heading, Label, LoadState, Notice, Page, Panel, Row, palette } from '@/features/applications/ui';
 import { Badge, colors } from '@/features/discovery/ui';
 
 import type { ProfileSchemas } from './api';
+import { profileError } from './errors';
 import { evidenceLabels, interestChoices, isEvidenceUrl, participationLabels } from './form';
 import { useCvViewModel, useEvidenceForm, useProfileForm } from './view-models';
 
 type Interests = ProfileSchemas['Category'][];
 type Evidence = ProfileSchemas['ProfileEvidence'];
 
-export function InterestsScreen({ initial, onboarding, back, submit }: {
-  initial: Interests; onboarding: boolean; back?: () => void; submit: (interests: Interests) => void;
+export function InterestsScreen({ initial, onboarding, standalone, back, submit, error, disabled }: {
+  initial: Interests; onboarding: boolean; standalone?: boolean; back?: () => void; submit: (interests: Interests) => void;
+  error?: string | null; disabled?: boolean;
 }) {
   const [chosen, setChosen] = useState(initial);
-  return <Page white safeBottom={onboarding} title="Lĩnh vực quan tâm" back={back}
+  return <Page white standalone={standalone} title="Lĩnh vực quan tâm" back={disabled ? undefined : back}
     headerAction={<Button label={onboarding ? 'Bỏ qua' : 'Hủy'} tone="plain"
-      onPress={onboarding ? () => submit([]) : back ?? (() => undefined)} />}
-    footer={<Button label={onboarding ? 'Tiếp tục' : 'Lưu thay đổi'} onPress={() => submit(chosen)} />}>
+      disabled={disabled} onPress={onboarding ? () => submit([]) : back ?? (() => undefined)} />}
+    footer={<Button label={onboarding ? 'Tiếp tục' : 'Lưu thay đổi'} disabled={disabled} onPress={() => submit(chosen)} />}>
     <Text accessibilityRole="header" style={styles.display}>Bạn quan tâm gì?</Text>
-    <Body>Chọn một hoặc nhiều lĩnh vực để xem cuộc thi phù hợp hơn.</Body>
+    <Body>Chọn các lĩnh vực bạn muốn thêm vào hồ sơ.</Body>
     <View style={styles.grid}>{interestChoices.map(([category, label, icon]) => {
       const selected = chosen.includes(category);
       return <Pressable key={category} accessibilityRole="checkbox" accessibilityLabel={label}
-        accessibilityState={{ checked: selected }} style={[styles.interest, selected && styles.selected]}
+        accessibilityState={{ checked: selected, disabled }} disabled={disabled} style={[styles.interest, selected && styles.selected]}
         onPress={() => setChosen((list) => selected ? list.filter((item) => item !== category) : [...list, category])}>
         <Text style={styles.categoryIcon}>{icon}</Text>
         <Text style={[styles.categoryTitle, selected && styles.selectedLabel]}>{label}</Text>
         {selected && <Text aria-hidden style={styles.check}>✓</Text>}
       </Pressable>;
     })}</View>
+    {error && <Notice error>{error}</Notice>}
   </Page>;
 }
 
@@ -43,11 +46,11 @@ function Field({ label, ...props }: ComponentProps<typeof TextInput> & { label: 
   </View>;
 }
 
-function Choices<T extends string>({ options, value, change }: {
-  options: readonly [T, string][]; value: T; change: (value: T) => void;
+function Choices<T extends string>({ options, value, change, disabled }: {
+  options: readonly [T, string][]; value: T; change: (value: T) => void; disabled?: boolean;
 }) {
   return <View style={styles.grid}>{options.map(([item, title]) => <Pressable
-    key={item} accessibilityRole="radio" accessibilityState={{ checked: value === item }}
+    key={item} accessibilityRole="radio" accessibilityState={{ checked: value === item, disabled }} disabled={disabled}
     style={[styles.choice, value === item && styles.selected]} onPress={() => change(item)}>
     <Text style={styles.categoryTitle}>{title}</Text>
   </Pressable>)}</View>;
@@ -58,11 +61,11 @@ export function ProfileFormScreen({ vm, onboarding, avatarUrl, back, save, inter
   back: () => void; save: () => void; interests: () => void;
   evidence: (index?: number) => void; cv?: () => void;
 }) {
-  return <Page white safeBottom={onboarding} title={onboarding ? 'Thiết lập hồ sơ' : 'Chỉnh sửa hồ sơ'}
+  return <Page white keyboard standalone={onboarding} title={onboarding ? 'Thiết lập hồ sơ' : 'Chỉnh sửa hồ sơ'}
     back={vm.pending ? undefined : back}
     footer={<View style={styles.actions}>
       {vm.validation && <Notice error>{vm.validation}</Notice>}
-      <Failure failure={vm.failure} />
+      {vm.failure && <Notice error>{profileError(vm.failure.cause)}</Notice>}
       <Button disabled={vm.pending} label={vm.pending ? 'Đang lưu…' : onboarding ? 'Lưu hồ sơ' : 'Lưu thay đổi'}
         onPress={save} />
     </View>}>
@@ -81,7 +84,8 @@ export function ProfileFormScreen({ vm, onboarding, avatarUrl, back, save, inter
     <Field label="Mục tiêu" value={vm.data.goal ?? ''} onChangeText={(value) => vm.update('goal', value)}
       maxLength={300} editable={!vm.pending} />
     <Label>Lịch rảnh</Label>
-    <Choices options={Object.entries(participationLabels) as [typeof vm.mode, string][]} value={vm.mode} change={vm.setMode} />
+    <Choices options={Object.entries(participationLabels) as [typeof vm.mode, string][]}
+      value={vm.mode} change={vm.setMode} disabled={vm.pending} />
     <View style={styles.hours}>
       <View style={styles.half}><Field label="Giờ/tuần tối thiểu" value={vm.minHours} keyboardType="number-pad"
         onChangeText={vm.setMinHours} maxLength={3} editable={!vm.pending} /></View>
@@ -101,11 +105,12 @@ export function ProfileFormScreen({ vm, onboarding, avatarUrl, back, save, inter
   </Page>;
 }
 
-export function EvidenceFormScreen({ initial, back, save, remove, manageCv }: {
+export function EvidenceFormScreen({ initial, back, save, remove, manageCv, standalone }: {
   initial?: Evidence; back: () => void; save: (evidence: Evidence) => void; remove?: () => void; manageCv?: () => void;
+  standalone?: boolean;
 }) {
   const vm = useEvidenceForm(initial);
-  return <Page title={initial ? 'Chỉnh bằng chứng' : 'Thêm bằng chứng'} back={back} white
+  return <Page title={initial ? 'Chỉnh bằng chứng' : 'Thêm bằng chứng'} back={back} white keyboard standalone={standalone}
     footer={<Button label="Lưu bằng chứng" onPress={() => { const result = vm.submit(); if (result) save(result); }} />}>
     {manageCv ? <View style={styles.evidenceTabs}>
       <View accessibilityRole="tab" accessibilityState={{ selected: true }} style={[styles.evidenceTab, styles.activeTab]}>
@@ -161,7 +166,7 @@ export function PrivacyScreen({ back }: { back: () => void }) {
 
 export function CvScreen({ back }: { back: () => void }) {
   const vm = useCvViewModel();
-  const [removing, setRemoving] = useState(false);
+  const [removeId, setRemoveId] = useState<string>();
   const current = vm.me.result.status === 'ready' ? vm.me.result.data.cv : null;
   const attempt = vm.attempt;
   return <Page title="CV của tôi" back={vm.pending ? undefined : back}>
@@ -172,12 +177,12 @@ export function CvScreen({ back }: { back: () => void }) {
       <Body>{current ? `${current.fileName} · ${Math.ceil(current.sizeBytes / 1000)} KB` : 'Bạn chưa tải lên CV.'}</Body>
       {current && <>
         <Button label="Mở CV" tone="secondary" disabled={vm.pending} onPress={() => void vm.open()} />
-        <Button label="Gỡ CV" tone="plain" disabled={vm.pending || !!attempt} onPress={() => setRemoving(true)} />
+        <Button label="Gỡ CV" tone="plain" disabled={vm.pending || !!attempt} onPress={() => setRemoveId(current.id)} />
       </>}
     </Panel>}
     {attempt && <Panel>
       <Label>Tệp đã chọn</Label>
-      <Body>{`${attempt.file.name} · ${Math.ceil(attempt.file.size / 1000)} KB`}</Body>
+      <Body>{attempt.file.name}{attempt.file.size === undefined ? '' : ` · ${Math.ceil(attempt.file.size / 1000)} KB`}</Body>
       {current && <Body>Thay CV sẽ thu hồi quyền chia sẻ gắn với bản hiện tại.</Body>}
       <Button label={vm.uploading ? 'Đang tải lên…' : vm.failure ? 'Thử tải lại' : 'Tải CV lên'}
         disabled={vm.pending} onPress={() => void vm.upload()} />
@@ -187,11 +192,11 @@ export function CvScreen({ back }: { back: () => void }) {
       label={current ? 'Chọn PDF thay thế' : 'Chọn PDF'} disabled={vm.pending} onPress={() => void vm.choose()} />}
     <Body>Định dạng PDF, tối đa 5 MB.</Body>
     {vm.issue && <Notice error>{vm.issue}</Notice>}
-    <Failure failure={vm.failure} />
-    <ConfirmSheet pending={vm.pending} cancel={() => setRemoving(false)} action={removing && current ? {
+    {vm.failure && <Notice error>{profileError(vm.failure.cause)}</Notice>}
+    <ConfirmSheet pending={vm.pending} cancel={() => setRemoveId(undefined)} action={removeId ? {
       title: 'Gỡ CV hiện tại?', detail: 'Các đơn đã chia sẻ CV này sẽ mất quyền truy cập.',
       label: 'Gỡ CV', danger: true, icon: 'document',
-      run: () => { setRemoving(false); void vm.remove(current.id); },
+      run: () => { setRemoveId(undefined); void vm.remove(removeId); },
     } : null} />
   </Page>;
 }

@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 
 process.env.EXPO_PUBLIC_API_URL = 'http://localhost:4000';
-globalThis.__DEV__ = false;
+globalThis.__DEV__ = true;
 
 // Reuse the Node transport shim from the discovery contract harness.
 await import('./fixtures/discovery-http.mjs');
@@ -138,13 +138,13 @@ test('expired access token refreshes once and preserves the submission request',
     assert.equal(request.headers.get('Authorization'), 'Bearer renewed');
     return Response.json({ id: 'saved' }, { status: 201 });
   });
-  const api = createApplicationsApi((forceRefresh) => {
-    refreshes.push(forceRefresh ?? false);
-    return forceRefresh ? 'renewed' : 'expired';
+  const api = createApplicationsApi((rejectedToken) => {
+    refreshes.push(rejectedToken);
+    return rejectedToken ? 'renewed' : 'expired';
   });
   assert.equal((await api.submit('post', { message: 'Gửi lại cùng lời nhắn' }, key)).id, 'saved');
   assert.deepEqual(keys, [key, key]);
-  assert.deepEqual(refreshes, [false, true]);
+  assert.deepEqual(refreshes, [undefined, 'expired']);
 });
 
 const recruitment = {
@@ -371,12 +371,14 @@ test('onboarding and CV replacement share one typed account state and revoke old
   await assert.rejects(captain.cvLink(application.id), { status: 404 });
   await applicant.setCvSharing(application.id, first.id);
   assert.equal((await captain.cvLink(application.id)).url, file.uri);
-  assert.equal((await applicant.ownCvLink()).url, file.uri);
+  assert.equal((await applicant.myCvLink()).url, file.uri);
   await applicant.setCvSharing(application.id, null);
   await assert.rejects(captain.cvLink(application.id), { status: 404 });
   await applicant.setCvSharing(application.id, first.id);
 
   const second = await applicant.uploadCv({ ...file, name: 'new.pdf', uri: 'content://test/second' }, randomUUID());
+  await applicant.removeCv(first.id);
+  assert.equal((await applicant.me(signal)).cv.id, second.id);
   assert.equal((await captain.application(application.id, signal)).cvShared, false);
   await assert.rejects(applicant.uploadCv(file, key), { code: 'CV_NOT_CURRENT' });
   await assert.rejects(captain.cvLink(application.id), { status: 404 });
@@ -385,20 +387,22 @@ test('onboarding and CV replacement share one typed account state and revoke old
   await assert.rejects(captain.cvLink(application.id), { status: 404 });
   await applicant.removeCv(second.id);
   assert.equal((await applicant.me(signal)).cv, null);
-  await assert.rejects(applicant.ownCvLink(), { status: 404 });
+  await assert.rejects(applicant.myCvLink(), { status: 404 });
 });
 
-test('profile HTTP sends JSON, a multipart PDF with retry key, and exact CV paths', async (t) => {
+test('profile HTTP preserves multipart and idempotency through a token refresh and uses exact CV paths', async (t) => {
   const calls = [];
   const profile = { displayName: 'Trung', school: null, bio: null, desiredRole: null, availability: null,
     goal: null, skills: [], interests: [], evidence: [] };
   const file = new File(['%PDF-1.4\n'], 'trung.pdf', { type: 'application/pdf' });
   const key = randomUUID();
+  const initialToken = 'profile-fixture-token';
+  let token = initialToken;
   t.mock.method(globalThis, 'fetch', async (input, init) => {
     const request = new Request(input, init);
     const path = new URL(request.url).pathname;
     calls.push([request.method, path]);
-    assert.equal(request.headers.get('authorization'), 'Bearer profile-fixture-token');
+    assert.equal(request.headers.get('authorization'), 'Bearer ' + token);
     if (path === '/v1/me/profile') assert.deepEqual(await request.json(), profile);
     if (path === '/v1/me/cv') {
       assert.match(request.headers.get('content-type'), /^multipart\/form-data; boundary=/);
@@ -407,17 +411,24 @@ test('profile HTTP sends JSON, a multipart PDF with retry key, and exact CV path
       assert.equal(uploaded.name, 'trung.pdf');
       assert.equal(uploaded.type, 'application/pdf');
       assert.equal(await uploaded.text(), '%PDF-1.4\n');
+      if (token === initialToken) return Response.json({ code: 'UNAUTHENTICATED' }, { status: 401 });
     }
     return request.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({});
   });
-  const api = createApplicationsApi(() => 'profile-fixture-token');
+  const api = createApplicationsApi((rejectedToken) => {
+    if (rejectedToken) {
+      assert.equal(rejectedToken, initialToken);
+      token = 'refreshed-profile-token';
+    }
+    return token;
+  });
   await api.me(signal);
   await api.saveProfile(profile);
   await api.profile('id/with-delimiter', signal);
   await api.uploadCv({ name: file.name, uri: 'blob:fixture', size: file.size, file }, key);
-  await api.ownCvLink();
+  await api.myCvLink();
   await api.removeCv('cv/with-delimiter');
   assert.deepEqual(calls, [['GET', '/v1/me'], ['PUT', '/v1/me/profile'],
-    ['GET', '/v1/profiles/id%2Fwith-delimiter'], ['PUT', '/v1/me/cv'],
+    ['GET', '/v1/profiles/id%2Fwith-delimiter'], ['PUT', '/v1/me/cv'], ['PUT', '/v1/me/cv'],
     ['POST', '/v1/me/cv/download-link'], ['DELETE', '/v1/me/cv/cv%2Fwith-delimiter']]);
 });

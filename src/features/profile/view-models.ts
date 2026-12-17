@@ -1,17 +1,16 @@
-import { getDocumentAsync } from 'expo-document-picker';
 import { uuid } from 'expo-modules-core';
 import { useRef, useState } from 'react';
-import { Platform } from 'react-native';
 
 import { useApplicationsSource } from '@/features/applications/source';
 import { uncertain, useMyProfileViewModel, useOperation } from '@/features/applications/view-models';
 
-import type { CvFile, ProfileInput, ProfileSchemas } from './api';
+import { useAccount } from './account';
+import { MAX_CV_BYTES, type CvFile, type ProfileInput, type ProfileSchemas } from './api';
 import { openCvLink } from './cv';
 import { isEvidenceUrl } from './form';
 
 type Evidence = ProfileSchemas['ProfileEvidence'];
-type CvAttempt = { file: CvFile; key: string; startedAt: number };
+type CvAttempt = { file: CvFile; key: string; startedAt?: number };
 
 export function useProfileForm(initial: ProfileInput) {
   const { api } = useApplicationsSource();
@@ -77,6 +76,7 @@ export function useEvidenceForm(initial?: Evidence) {
 
 export function useCvViewModel() {
   const { api, demo } = useApplicationsSource();
+  const { update } = useAccount();
   const me = useMyProfileViewModel();
   const operation = useOperation(me.retry);
   const [attempt, setAttempt] = useState<CvAttempt>();
@@ -85,6 +85,9 @@ export function useCvViewModel() {
   const pickerLock = useRef(false);
 
   function clear() {
+    if (attempt && attempt.startedAt === undefined && attempt.file.uri.startsWith('blob:')) {
+      URL.revokeObjectURL?.(attempt.file.uri);
+    }
     setAttempt(undefined);
     setIssue(undefined);
     operation.clearError();
@@ -95,7 +98,8 @@ export function useCvViewModel() {
     pickerLock.current = true;
     setPicking(true);
     try {
-      const result = await getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: Platform.OS === 'ios' });
+      const { getDocumentAsync } = await import('expo-document-picker');
+      const result = await getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: false, base64: false });
       if (result.canceled) return;
       clear();
       const file = result.assets[0];
@@ -104,14 +108,11 @@ export function useCvViewModel() {
         setIssue('Hãy chọn tệp PDF.');
         return;
       }
-      if (!file.size || file.size > 5_000_000) {
+      if (file.size !== undefined && (file.size <= 0 || file.size > MAX_CV_BYTES)) {
         setIssue('Hãy chọn PDF có dung lượng từ 1 đến 5.000.000 byte.');
         return;
       }
-      setAttempt({
-        file: { ...file, size: file.size, uri: demo && file.file ? URL.createObjectURL(file.file) : file.uri },
-        key: uuid.v4(), startedAt: Date.now(),
-      });
+      setAttempt({ file, key: uuid.v4() });
     } catch {
       setIssue('Không thể chọn tệp. Hãy thử lại.');
     } finally {
@@ -122,22 +123,34 @@ export function useCvViewModel() {
 
   async function upload() {
     if (!attempt || pickerLock.current) return;
-    if (Date.now() - attempt.startedAt >= 24 * 60 * 60 * 1000) {
+    if (attempt.startedAt !== undefined && Date.now() - attempt.startedAt >= 24 * 60 * 60 * 1000) {
       clear();
       me.retry();
       setIssue('Phiên thử lại đã hết hạn. Hãy kiểm tra CV hiện tại rồi chọn tệp lại.');
       return;
     }
-    const result = await operation.run(() => api.uploadCv(attempt.file, attempt.key));
-    if (result && ('data' in result || !uncertain(result.cause))) setAttempt(undefined);
+    const result = await operation.run(() => {
+      setAttempt({ ...attempt, startedAt: attempt.startedAt ?? Date.now() });
+      return api.uploadCv(attempt.file, attempt.key);
+    });
+    if (result && 'data' in result) {
+      update({ cv: result.data });
+      setAttempt(undefined);
+    } else if (result && !uncertain(result.cause)) {
+      setAttempt(undefined);
+    }
   }
 
   return {
     me, attempt, issue, pending: operation.pending || picking, uploading: operation.pending && !!attempt,
     failure: operation.failure, choose, clear, upload,
-    remove: (id: string) => operation.run(() => api.removeCv(id)),
+    remove: (id: string) => operation.run(async () => {
+      await api.removeCv(id);
+      const account = await api.me(new AbortController().signal).catch(() => undefined);
+      if (account) update({ cv: account.cv });
+    }),
     open: () => operation.run(async () => {
-      const opened = await openCvLink(await api.ownCvLink(), Boolean(demo));
+      const opened = await openCvLink(await api.myCvLink(), Boolean(demo));
       if (!opened) setIssue('CV mẫu dùng để minh họa. Hãy tải lên PDF để mở tệp.');
     }, { refreshOnSuccess: false }),
   };
