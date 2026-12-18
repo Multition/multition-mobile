@@ -11,7 +11,7 @@ export function PublishRoute() {
   const clearTeam = () => {
     if (teamId) router.setParams({ teamId: '', intent: '' });
   };
-  return <PublishScreen key={`${teamId}:${intent}:${demo?.captain}`} teamId={teamId || undefined}
+  return <PublishScreen key={`${teamId}:${intent}:${demo?.role}`} teamId={teamId || undefined}
     leave={() => { clearTeam(); if (router.canGoBack()) router.back(); else router.navigate('/home'); }}
     home={() => { clearTeam(); router.navigate('/home'); }}
     manage={(id) => { clearTeam(); router.navigate({ pathname: '/activity/managed-posts', params: { teamId: id } }); }}

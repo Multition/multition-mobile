@@ -13,7 +13,9 @@ export function useHomeViewModel() {
   const load = useCallback((cursor: string | undefined, signal: AbortSignal) =>
     api.listCompetitions({ featured: true, category, cursor }, signal), [api, category]);
 
-  return { category, setCategory, competitions: usePages(load) };
+  const competitions = usePages(load);
+  useRefreshOnFocus(competitions.retry);
+  return { category, setCategory, competitions };
 }
 
 export type SearchTab = 'teams' | 'competitions';
@@ -35,6 +37,8 @@ export function useSearchViewModel(initialKeyword = '') {
     api.listCompetitions({ q, cursor }, signal), [api, q]);
   const loadPosts = useCallback((cursor: string | undefined, signal: AbortSignal) =>
     api.listPosts({ q, cursor }, signal), [api, q]);
+  const competitions = usePages(trimmed === debounced && tab === 'competitions' ? loadCompetitions : null);
+  useRefreshOnFocus(competitions.retry);
   const settled = trimmed === debounced;
   const posts = usePages(settled && tab === 'teams' ? loadPosts : null);
   useRefreshOnFocus(posts.retry);
@@ -44,7 +48,7 @@ export function useSearchViewModel(initialKeyword = '') {
     setTab,
     keyword,
     setKeyword,
-    competitions: usePages(settled && tab === 'competitions' ? loadCompetitions : null),
+    competitions,
     posts,
   };
 }
@@ -57,6 +61,7 @@ export function useCompetitionViewModel(id: string | undefined) {
     return api.getCompetition(id, signal);
   }, [api, id]);
   const competition = useResource(load);
+  useRefreshOnFocus(competition.retry);
   const verifiedId = competition.result.status === 'ready' ? competition.result.data.id : undefined;
   const loadPosts = useCallback(async (cursor: string | undefined, signal: AbortSignal) => {
     const page = await api.listPosts({ competitionId: verifiedId, cursor }, signal);

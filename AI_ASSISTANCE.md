@@ -27,3 +27,5 @@ Trong issue #12, Codex đối chiếu Figma, OpenAPI và controller chat upstrea
 Codex hỗ trợ tích hợp các route chat và thông báo vào nhóm tab đã xác thực, giữ phiên Supabase và Sentry. Luồng nhắn từ bài tuyển dùng thông tin trưởng đội trong response của bài tuyển. Codex kiểm tra bằng client HTTP và emulator, đồng thời sửa bố cục màn chat để bàn phím Android không che nút gửi. Bảo Anh rà soát kết quả tích hợp.
 
 Trong PR #26, Trung hiện thực các màn onboarding, chỉnh hồ sơ và minh chứng, CV riêng tư và chia sẻ CV theo đơn. Codex hỗ trợ tích hợp với điều hướng, OAuth, Sentry và HTTP client trên `main`, đồng thời kiểm tra multipart, retry và việc thu hồi quyền CV theo hợp đồng. [Kết quả và cách chạy thử](README.md#hồ-sơ-và-cv-riêng-tư)
+
+Trong PR #27, Trung hiện thực luồng duyệt đề xuất cuộc thi. Codex hỗ trợ xử lý xung đột với PR #26, nối điều hướng theo quyền, kiểm tra chỉnh sửa và gộp cuộc thi, đồng thời đưa bộ test admin vào CI. [Cách chạy thử](README.md#quản-trị-cuộc-thi)

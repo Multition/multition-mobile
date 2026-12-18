@@ -19,3 +19,4 @@ jobs:
       - run: npm run lint
       - run: npm run test:discovery-contract
       - run: npm run test:applications-contract
+      - run: npm run test:admin-contract

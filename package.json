@@ -55,6 +55,7 @@
     "typecheck": "expo customize tsconfig.json && tsc --noEmit",
     "test:discovery-contract": "node --test tests/discovery-contract.test.mjs",
     "mock:discovery-http": "node tests/fixtures/discovery-http.mjs",
+    "test:admin-contract": "node --test tests/admin-contract.test.mjs",
     "test:applications-contract": "node --test tests/applications-contract.test.mjs"
   },
   "private": true

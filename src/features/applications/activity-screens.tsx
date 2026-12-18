@@ -14,9 +14,13 @@ import {
   useApplicationViewModel, useMyApplicationsViewModel, useMyTeamsViewModel, usePostApplicationViewModel,
 } from './view-models';
 
-export function PersonalScreen({ myApplications, myTeams, editProfile, manageCv, privacy, signOut, signingOut, signOutError }: {
+const demoRoleLabels = { applicant: 'Ứng viên', captain: 'Trưởng đội', admin: 'Quản trị viên' };
+
+export function PersonalScreen({
+  myApplications, myTeams, editProfile, manageCv, privacy, signOut, signingOut, signOutError, admin,
+}: {
   myApplications: () => void; myTeams: () => void; editProfile: () => void; manageCv: () => void;
-  privacy: () => void; signOut?: () => void; signingOut: boolean; signOutError: string | null;
+  privacy: () => void; admin?: () => void; signOut?: () => void; signingOut: boolean; signOutError: string | null;
 }) {
   const account = useAccount();
   const { demo } = useApplicationsSource();
@@ -43,14 +47,19 @@ export function PersonalScreen({ myApplications, myTeams, editProfile, manageCv,
       <Row menu icon="people" title="Đội & bài đăng của tôi" subtitle="Quản lý tuyển thành viên" onPress={myTeams} />
       <Row menu icon="document" title="Ứng tuyển của tôi" subtitle="Theo dõi phản hồi từ các đội" onPress={myApplications} />
       <Row menu icon="document" title="CV của tôi" onPress={manageCv} />
+      {admin && <Row menu icon="success" title="Duyệt cuộc thi" onPress={admin} />}
       <Row menu title="Quyền riêng tư" onPress={privacy} />
     </View>
     {signOut && <Button label="Đăng xuất" tone="secondary" disabled={signingOut} onPress={signOut} />}
     {signOut && signOutError && <Notice error>{signOutError}</Notice>}
     {demo && <Panel>
-      <Body>{`Dữ liệu mẫu · ${demo.captain ? 'Trưởng đội' : 'Ứng viên'}`}</Body>
-      <Button label={demo.captain ? 'Đổi sang ứng viên' : 'Đổi sang trưởng đội'} tone="secondary"
-        onPress={() => { demo.setCaptain(!demo.captain); setArmed(false); }} />
+      <Body>{`Dữ liệu mẫu · ${demoRoleLabels[demo.role]}`}</Body>
+      {demo.role !== 'applicant' && <Button label="Đổi sang ứng viên" tone="secondary"
+        onPress={() => { demo.setRole('applicant'); setArmed(false); }} />}
+      {demo.role !== 'captain' && <Button label="Đổi sang trưởng đội" tone="secondary"
+        onPress={() => { demo.setRole('captain'); setArmed(false); }} />}
+      {demo.role !== 'admin' && <Button label="Đổi sang admin mẫu" tone="secondary"
+        onPress={() => { demo.setRole('admin'); setArmed(false); }} />}
       <Button label="Mô phỏng mất phản hồi thao tác ghi tiếp theo" tone="secondary"
         onPress={() => { demo.loseNextResponse(); setArmed(true); }} />
       {armed && <Body>Đã yêu cầu mô phỏng cho một lần ghi dữ liệu.</Body>}

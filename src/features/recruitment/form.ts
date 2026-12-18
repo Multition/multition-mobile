@@ -21,7 +21,7 @@ export function integer(value: string) {
   return Number.isSafeInteger(parsed) ? parsed : NaN;
 }
 
-function deadline(value: string) {
+export function parseVietnamDeadline(value: string) {
   const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
   if (!match) return;
   const [, day, month, year] = match;
@@ -62,7 +62,7 @@ export function parsePost(fields: PostFields, available: number, original?: Mana
   const minHoursPerWeek = integer(fields.minHours);
   const maxHoursPerWeek = integer(fields.maxHours);
   const closesAt = original && fields.deadline.trim() === deadlineLabel(original.closesAt)
-    ? original.closesAt : deadline(fields.deadline);
+    ? original.closesAt : parseVietnamDeadline(fields.deadline);
 
   if (!validText(role, 80)) return { error: 'Nhập vai trò tuyển (tối đa 80 ký tự).' };
   if (!(slotsTotal >= 1)) return { error: 'Nhập số suất là số nguyên dương.' };

@@ -20,6 +20,7 @@ npm run typecheck
 npm run lint
 npm run test:discovery-contract
 npm run test:applications-contract
+npm run test:admin-contract
 npm run android
 npm run ios
 npm run web
@@ -206,3 +207,11 @@ EXPO_PUBLIC_DISCOVERY_SOURCE=mock EXPO_PUBLIC_MOCK_NEW_PROFILE=true npx expo sta
 Typecheck và lint đạt. Test Applications đạt 14/14 và Discovery đạt 6/6. Test contract kiểm tra lưu hồ sơ, tải multipart, gửi lại sau HTTP 401, thử lại cùng mã yêu cầu và thu hồi quyền khi thay hoặc gỡ CV.
 
 Trên Android API 37 với dữ liệu mẫu, đã chọn lĩnh vực, kiểm tra tên bắt buộc, tạo và chỉnh hồ sơ, mở mục Quyền riêng tư, kiểm tra giới hạn PDF, tải lại khi mất phản hồi và mở PDF trong trình đọc Android. Đơn Spark đã nhận CV khi gửi và cập nhật đúng khi thu hồi rồi chia sẻ lại. Backend ghi hồ sơ và lưu CV qua R2 còn chờ kiểm thử tích hợp. [Issue mobile #8](https://github.com/Multition/multition-mobile/issues/8) · [Issue API #9](https://github.com/Multition/multition-api/issues/9)
+
+## Quản trị cuộc thi
+
+Tài khoản có `canModerateCompetitions` mở **Cá nhân → Duyệt cuộc thi**. Hàng chờ hỗ trợ xác minh kèm chỉnh sửa, từ chối kèm lý do và gộp vào cuộc thi đã xác minh. Tab **Đã xác minh** cho phép tìm và chỉnh cuộc thi trong danh mục. Khi gộp gặp xung đột, admin phải xác nhận đóng bài tuyển của các đội xung đột trước khi gửi lại quyết định.
+
+Để thử bằng dữ liệu mẫu, chạy dev client với `EXPO_PUBLIC_DISCOVERY_SOURCE=mock` và `EXPO_PUBLIC_MOCK_NEW_PROFILE=false`, rồi chọn **Cá nhân → Đổi sang admin mẫu**. CI chạy `npm run test:admin-contract` để kiểm tra phân quyền, đồng bộ bản ghi, xử lý xung đột khi gộp và gửi lại sau lỗi kết nối.
+
+Typecheck và lint đạt. Discovery đạt 6/6, Applications đạt 14/14 và Admin đạt 10/10. Trên Android API 37 với dữ liệu mẫu, đã kiểm tra quyền hiển thị mục duyệt, xác minh cuộc thi, lưu chỉnh sửa vào danh mục và xác nhận trước khi gộp đội xung đột.

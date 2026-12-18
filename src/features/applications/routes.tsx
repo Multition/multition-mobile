@@ -3,6 +3,7 @@ import { uuid } from 'expo-modules-core';
 
 import { useAuth } from '@/features/auth/auth-provider';
 import { usesMockDiscovery } from '@/features/discovery/source';
+import { useAccount } from '@/features/profile/account';
 
 import { MyApplicationsScreen, MyTeamsScreen, PersonalScreen, TrackedApplicationScreen } from './activity-screens';
 import { ApplyScreen } from './apply-screen';
@@ -36,7 +37,14 @@ function useActivityNavigation() {
 }
 
 export function ActivityStack() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  const { me } = useAccount();
+  return <Stack screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="index" />
+    <Stack.Protected guard={me?.canModerateCompetitions === true}>
+      <Stack.Screen name="admin" />
+      <Stack.Screen name="admin-review" />
+    </Stack.Protected>
+  </Stack>;
 }
 
 export function ApplyRoute({ tab }: { tab: 'home' | 'search' }) {
@@ -48,7 +56,7 @@ export function ApplyRoute({ tab }: { tab: 'home' | 'search' }) {
     if (id) router.dismissTo({ pathname: `/${tab}/recruitment-posts`, params: { postId: id } });
     else router.dismissTo(`/${tab}`);
   };
-  return <ApplyScreen key={`${id}-${demo?.captain ?? ''}`} postId={id}
+  return <ApplyScreen key={`${id}-${demo?.role ?? ''}`} postId={id}
     draft={draft === '1'}
     back={dismiss}
     home={() => { if (router.canDismiss()) router.dismissAll(); router.navigate('/home'); }}
@@ -66,7 +74,9 @@ export function ApplyRoute({ tab }: { tab: 'home' | 'search' }) {
 export function ActivityRoute() {
   const router = useRouter();
   const auth = useAuth();
-  return <PersonalScreen editProfile={() => router.push('/activity/edit-profile')}
+  const { me } = useAccount();
+  return <PersonalScreen admin={me?.canModerateCompetitions ? () => router.push('/activity/admin') : undefined}
+    editProfile={() => router.push('/activity/edit-profile')}
     manageCv={() => router.push('/activity/cv')} privacy={() => router.push('/activity/privacy')}
     signOut={usesMockDiscovery ? undefined : () => void auth.signOut()}
     signingOut={auth.busy} signOutError={auth.error}

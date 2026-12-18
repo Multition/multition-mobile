@@ -23,7 +23,7 @@ if (dsn) {
   });
 }
 
-export type ApiOperation = 'health' | 'current-user' | 'discovery' | 'applications' | 'profile';
+export type ApiOperation = 'health' | 'current-user' | 'discovery' | 'applications' | 'profile' | 'competition-review';
 
 export function reportApiFailure(operation: ApiOperation, status: number | 'network', requestId?: string | null) {
   if (!dsn) return;
