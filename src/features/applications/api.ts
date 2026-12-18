@@ -2,6 +2,7 @@ import { requestApiJson, type GetAccessToken } from '@/lib/api';
 import type { components, paths } from '@/types/generated/mvp-v1';
 
 import { createMessagingApi, type MessagingApi } from '../messaging/api';
+import { createProfileApi, type ProfileApi } from '../profile/api';
 
 type Schemas = components['schemas'];
 export type Application = Schemas['Application'];
@@ -19,9 +20,7 @@ export type EditPostInput = Schemas['UpdateRecruitmentPostInput'];
 export type Me = Schemas['Me'];
 export type Profile = Schemas['Profile'];
 
-export type ApplicationsApi = MessagingApi & {
-  me(signal: AbortSignal): Promise<Me>;
-  profile(userId: string, signal: AbortSignal): Promise<Profile>;
+export type ApplicationsApi = MessagingApi & ProfileApi & {
   myApplications(cursor: string | undefined, signal: AbortSignal): Promise<ApplicationPage>;
   postApplications(postId: string, cursor: string | undefined, signal: AbortSignal): Promise<ApplicationPage>;
   application(id: string, signal: AbortSignal): Promise<Application>;
@@ -52,14 +51,13 @@ export function createApplicationsApi(getAccessToken?: GetAccessToken): Applicat
     return requestApiJson<T>(path(template, parameters), {
       ...options,
       getAccessToken,
-      operation: template === '/v1/me' ? 'current-user' : 'applications',
+      operation: options?.operation ?? 'applications',
     });
   }
 
   return {
     ...createMessagingApi(request),
-    me: (signal) => request('/v1/me', {}, { signal }),
-    profile: (userId, signal) => request('/v1/profiles/{userId}', { userId }, { signal }),
+    ...createProfileApi(request),
     myApplications: (cursor, signal) => request('/v1/me/applications', {}, { query: { cursor }, signal }),
     postApplications: (postId, cursor, signal) =>
       request('/v1/recruitment-posts/{postId}/applications', { postId }, { query: { cursor }, signal }),

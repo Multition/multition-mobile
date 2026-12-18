@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 
 import type { components as Core } from '../types/generated/core-api';
-import type { components as Mvp } from '../types/generated/mvp-v1';
+import type { components as Mvp, paths as MvpPaths } from '../types/generated/mvp-v1';
 import { reportApiFailure, type ApiOperation } from './monitoring';
 
 const localApiUrl = Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
@@ -19,9 +19,16 @@ type RequestOptions = {
   getAccessToken?: GetAccessToken;
   operation?: ApiOperation;
   method?: 'POST' | 'DELETE' | 'PUT' | 'PATCH';
-  body?: object;
+  body?: object | FormData;
   idempotencyKey?: string;
+  timeoutMs?: number;
 };
+
+export type MvpRequest = <T>(
+  template: keyof MvpPaths,
+  parameters: Record<string, string>,
+  options?: RequestOptions,
+) => Promise<T>;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -54,16 +61,16 @@ export async function requestApiJson<T>(path: string, options: RequestOptions = 
   }
   const search = query.toString();
   const url = `${apiUrl.replace(/\/+$/, '')}${path}${search ? `?${search}` : ''}`;
-  const body = options.body ? JSON.stringify(options.body) : undefined;
+  const body = options.body instanceof FormData ? options.body : options.body && JSON.stringify(options.body);
   const headers = new Headers({ Accept: 'application/json, application/problem+json' });
-  if (body) headers.set('Content-Type', 'application/json');
+  if (typeof body === 'string') headers.set('Content-Type', 'application/json');
   if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey);
 
   const controller = new AbortController();
   const abort = () => controller.abort();
   options.signal?.addEventListener('abort', abort, { once: true });
   if (options.signal?.aborted) abort();
-  const timeout = setTimeout(abort, 12_000);
+  const timeout = setTimeout(abort, options.timeoutMs ?? 12_000);
 
   async function send(token?: string | null) {
     if (controller.signal.aborted) {

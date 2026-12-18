@@ -1,5 +1,4 @@
 import { uuid } from 'expo-modules-core';
-import { openBrowserAsync } from 'expo-web-browser';
 import { useCallback, useRef, useState } from 'react';
 
 import { usePages, useRefreshOnFocus, useResource } from '@/features/discovery/queries';
@@ -7,6 +6,7 @@ import { useDiscoveryApi } from '@/features/discovery/source';
 import { errorMessage } from '@/features/discovery/ui';
 import { useRecruitmentViewModel } from '@/features/discovery/view-models';
 import { ApiError } from '@/lib/api';
+import { openCvLink } from '@/features/profile/cv';
 
 import type { Application, Decision, SubmitInput } from './api';
 import { useApplicationsSource } from './source';
@@ -78,6 +78,8 @@ export function actionError(cause: unknown) {
     POST_NOT_OPEN: 'Bài tuyển đã dừng nhận hoặc đã đủ đơn được duyệt.',
     TEAM_CAPACITY_EXCEEDED: 'Đội đã đủ thành viên.',
     CV_NOT_CURRENT: 'CV đã thay đổi. Vui lòng kiểm tra lại lựa chọn chia sẻ.',
+    PAYLOAD_TOO_LARGE: 'Tệp vượt quá giới hạn 5 MB.',
+    UNSUPPORTED_MEDIA_TYPE: 'Tệp đã chọn không phải PDF hợp lệ.',
     VALIDATION_FAILED: 'Thông tin gửi chưa hợp lệ. Hãy kiểm tra lời nhắn và lựa chọn CV.',
     REQUEST_IN_PROGRESS: 'Yêu cầu đang được xử lý. Hãy chờ một lát rồi thử lại.',
     IDEMPOTENCY_KEY_REUSED: 'Dữ liệu đã thay đổi. Vui lòng kiểm tra lại đơn trước khi gửi.',
@@ -226,16 +228,10 @@ export function useApplicationViewModel(id: string | undefined) {
   }
 
   async function openCv() {
-    if (demo) {
-      setDemoCv(true);
-      return;
-    }
+    setDemoCv(false);
     await operation.run(async () => {
       const link = await api.cvLink(requireId(id));
-      if (!link.url.startsWith('https://') || !(Date.parse(link.expiresAt) > Date.now())) {
-        throw new Error('Invalid CV download link');
-      }
-      await openBrowserAsync(link.url);
+      setDemoCv(!await openCvLink(link, Boolean(demo)));
     }, { refreshOnSuccess: false });
   }
 
@@ -266,11 +262,12 @@ export function useManagedPostsViewModel(teamId: string | undefined) {
   return { posts, team, ...operation, close: (postId: string) => operation.run(() => api.closePost(postId)) };
 }
 
-export function useApplicantProfileViewModel(applicationId: string | undefined) {
+export function useApplicantProfileViewModel(applicationId: string | undefined, userId?: string) {
   const { api } = useApplicationsSource();
   const load = useCallback(async (signal: AbortSignal) => {
+    if (userId) return api.profile(userId, signal);
     const application = await api.application(requireId(applicationId), signal);
     return api.profile(application.applicant.id, signal);
-  }, [api, applicationId]);
+  }, [api, applicationId, userId]);
   return useFocusedResource(load);
 }

@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Badge, colors, formatDate, formatHours, MoreResults } from '@/features/discovery/ui';
+import { CvSharingInfo, EvidenceCards } from '@/features/profile/screens';
 import { recruitmentError } from '@/features/recruitment/view-models';
 
 import { withdrawConfirmation } from './activity-screens';
 import type { Application, Decision, Membership } from './api';
 import {
-  Avatar, Body, Button, closedReasons, ConfirmSheet, type Confirmation, Failure, Heading, Label, LoadState, Notice,
+  ApplicationCvPanel, Avatar, Body, Button, closedReasons, ConfirmSheet, type Confirmation, Failure, Heading, Label, LoadState, Notice,
   Page, PageItems, Panel, palette, Row, Status,
 } from './ui';
 import {
@@ -135,16 +136,8 @@ export function ApplicationScreen({ id, back, openTeam, openProfile, decisionSav
       <Label>{item.label}</Label>
       {item.description && <Body>{item.description}</Body>}
     </Panel>)}
-    {application.cvShared && <Panel>
-      <Label>CV đính kèm</Label>
-      {application.canDownloadCv
-        ? <Button label="Mở CV" tone="secondary" disabled={vm.pending} onPress={() => void vm.openCv()} />
-        : <Body>CV đã được chia sẻ cho đơn này.</Body>}
-      {vm.demoCv && <Body>Bản demo chỉ có thông tin chia sẻ CV.</Body>}
-    </Panel>}
-    {own && pending && (application.cvShared || cvId) &&
-      <Button label={application.cvShared ? 'Thu hồi chia sẻ CV' : 'Chia sẻ CV hiện hành'} tone="secondary"
-        disabled={vm.pending} onPress={() => void vm.setCvSharing(application.cvShared ? null : cvId ?? null)} />}
+    <ApplicationCvPanel application={application} own={own} cvId={cvId} pending={vm.pending}
+      demoCv={vm.demoCv} open={() => void vm.openCv()} share={(id) => void vm.setCvSharing(id)} />
     <Failure failure={vm.failure} />
     {own && pending && <Button label="Rút ứng tuyển" tone="secondary" disabled={vm.pending}
       onPress={() => setConfirmation(withdrawConfirmation(teamRef.name, () => {
@@ -166,8 +159,8 @@ export function ApplicationScreen({ id, back, openTeam, openProfile, decisionSav
   </Page>;
 }
 
-export function TeamScreen({ id, back, goToActivity, openPosts, openChat }: Back & {
-  id?: string; goToActivity: () => void; openPosts: (id: string) => void; openChat: (id: string) => void;
+export function TeamScreen({ id, back, goToActivity, openPosts, openChat, openMember }: Back & {
+  id?: string; goToActivity: () => void; openPosts: (id: string) => void; openChat: (id: string) => void; openMember: (id: string) => void;
 }) {
   const vm = useTeamViewModel(id);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -205,6 +198,7 @@ export function TeamScreen({ id, back, goToActivity, openPosts, openChat }: Back
       const role = member.role === 'CAPTAIN' ? 'Trưởng đội' : member.recruitedRole ?? 'Thành viên';
       return <Panel key={member.id}>
         <Identity person={member.user} caption={member.id === membership.id ? `${role} · Bạn` : role} />
+        {member.id !== membership.id && <Button label="Xem hồ sơ năng lực" tone="plain" onPress={() => openMember(member.user.id)} />}
         {captain && member.role === 'MEMBER' &&
           <Button label={`Loại ${member.user.displayName}`} tone="secondary"
             disabled={vm.pending} onPress={() => confirmMember(member)} />}
@@ -287,21 +281,26 @@ function Metric({ value, label }: { value: string; label: string }) {
   return <View style={styles.metric}><Label>{value}</Label><Body>{label}</Body></View>;
 }
 
-export function ApplicantProfileScreen({ applicationId, back, requestChat }: Back & {
-  applicationId?: string; requestChat: (userId: string) => void;
+export function ApplicantProfileScreen({ applicationId, userId, back, requestChat }: Back & {
+  applicationId?: string; userId?: string; requestChat: (userId: string) => void;
 }) {
-  const profile = useApplicantProfileViewModel(applicationId);
+  const profile = useApplicantProfileViewModel(applicationId, userId);
   const result = profile.result;
   const data = result.status === 'ready' ? result.data.data : null;
   return <Page title="Hồ sơ năng lực" back={back}>
-    {data && result.status === 'ready' ? <Panel>
+    {data && result.status === 'ready' ? <>
+    <Panel>
       <Identity person={{ displayName: data.displayName, avatarUrl: result.data.avatarUrl }}
         caption={[data.school, data.desiredRole].filter(Boolean).join(' · ')} />
       {data.bio && <Body>{data.bio}</Body>}
       {data.goal && <Body>{data.goal}</Body>}
-      {!!data.skills.length && <Body>{data.skills.join(' · ')}</Body>}
+      {data.availability && <Body>{`${formatHours(data.availability)}/tuần`}</Body>}
+      {!!data.skills.length && <View style={styles.chips}>{data.skills.map((skill) => <Badge key={skill}>{skill}</Badge>)}</View>}
       <Button label="Yêu cầu trò chuyện" tone="secondary" onPress={() => requestChat(result.data.userId)} />
-    </Panel> : <LoadState query={profile} empty="Không tìm thấy hồ sơ." />}
+    </Panel>
+    <EvidenceCards evidence={data.evidence} />
+    <CvSharingInfo />
+    </> : <LoadState query={profile} empty="Không tìm thấy hồ sơ." />}
   </Page>;
 }
 

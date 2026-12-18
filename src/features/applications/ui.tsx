@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Badge, colors, Icon, MoreResults, QueryState } from '@/features/discovery/ui';
@@ -29,24 +29,27 @@ export const closedReasons: Record<NonNullable<Application['closedReason']>, str
   COMPETITION_MERGE_CONFLICT: 'Bài tuyển đã đóng sau khi gộp cuộc thi.',
 };
 
-export function Page({ title, back, footer, white, children }: PropsWithChildren<{
-  title: string; back?: () => void; footer?: ReactNode; white?: boolean;
+export function Page({ title, back, footer, headerAction, white, keyboard, standalone, children }: PropsWithChildren<{
+  title: string; back?: () => void; footer?: ReactNode; headerAction?: ReactNode; white?: boolean;
+  keyboard?: boolean; standalone?: boolean;
 }>) {
-  return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
+  const content = <>
       <View style={styles.header}>
         {back && <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={back} style={styles.back}>
           <Icon name="back" size={18} />
         </Pressable>}
-        <Text accessibilityRole="header" style={[styles.headerText, !back && styles.rootTitle]}>{title}</Text>
+        <Text accessibilityRole="header" style={[styles.headerText, !back && !headerAction && styles.rootTitle]}>{title}</Text>
+        {headerAction}
       </View>
       <ScrollView style={[styles.page, white && styles.white]} keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}>
         {children}
       </ScrollView>
       {footer && <View style={styles.footer}>{footer}</View>}
-    </SafeAreaView>
-  );
+  </>;
+  return <SafeAreaView edges={standalone ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']} style={styles.safe}>
+    {keyboard ? <KeyboardAvoidingView behavior="padding" style={styles.safe}>{content}</KeyboardAvoidingView> : content}
+  </SafeAreaView>;
 }
 
 export function Panel({ children, tint }: PropsWithChildren<{ tint?: boolean }>) {
@@ -106,6 +109,24 @@ export function Button({ label, onPress, disabled = false, tone = 'primary' }: {
       <Text style={[styles.buttonText, tone === 'secondary' && styles.secondaryText, tone === 'plain' && styles.plainText]}>{label}</Text>
     </Pressable>
   );
+}
+
+export function ApplicationCvPanel({ application, own, cvId, pending, demoCv, open, share }: {
+  application: Application; own: boolean; cvId?: string; pending: boolean;
+  demoCv: boolean; open: () => void; share: (cvId: string | null) => void;
+}) {
+  const { cvShared, canDownloadCv, status } = application;
+  const sharingStatus = !cvShared ? 'Chưa chia sẻ CV cho đơn này.' : status === 'PENDING'
+    ? 'Đã chia sẻ CV cho đơn này.' : 'Đơn đã được xử lý. Trưởng đội đã hết quyền xem CV.';
+  return <Panel>
+    <Label>CV đính kèm</Label>
+    <Body>{sharingStatus}</Body>
+    {canDownloadCv && <Button label="Mở CV" tone="secondary" disabled={pending} onPress={open} />}
+    {demoCv && <Body>Bản demo chỉ có thông tin chia sẻ CV.</Body>}
+    {own && status === 'PENDING' && (cvShared || cvId) &&
+      <Button label={cvShared ? 'Thu hồi chia sẻ CV' : 'Chia sẻ CV hiện hành'} tone="secondary"
+        disabled={pending} onPress={() => share(cvShared ? null : cvId ?? null)} />}
+  </Panel>;
 }
 
 export function Status({ status }: { status: Application['status'] }) {

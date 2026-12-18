@@ -2,12 +2,26 @@ import { Redirect } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/features/auth/auth-provider';
+import { Body, Button, LoadState } from '@/features/applications/ui';
 import { usesMockDiscovery } from '@/features/discovery/source';
+import { useAccount } from '@/features/profile/account';
 
 export default function IndexRoute() {
-  const { userId, isRestoring, busy, unavailableReason, error, signIn } = useAuth();
+  const { userId, isRestoring, busy, unavailableReason, error, signIn, signOut } = useAuth();
 
-  if (usesMockDiscovery || (userId && !isRestoring)) return <Redirect href="/home" />;
+  const account = useAccount();
+  if (account.hasProfile) return <Redirect href="/home" />;
+  if (account.me?.profile === null) return <Redirect href="/onboarding" />;
+
+  if (usesMockDiscovery || (userId && !isRestoring)) {
+    return <View style={styles.container}>
+      <Text style={styles.title}>Multition</Text>
+      {account.result.status === 'loading' ? <Body>Đang kiểm tra hồ sơ...</Body> : <>
+        <LoadState query={account} empty="Không tìm thấy tài khoản." />
+        {!usesMockDiscovery && <Button label="Đăng xuất" tone="plain" disabled={busy} onPress={() => void signOut()} />}
+      </>}
+    </View>;
+  }
 
   return (
     <View style={styles.container}>

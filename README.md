@@ -36,7 +36,7 @@ npm run web
 
 Google trả về Supabase qua HTTPS. Supabase chuyển mã ngắn hạn về `multition://auth-callback`. Bản development có native scheme để nhận callback. App đổi mã bằng PKCE S256 và lưu phiên bằng SecureStore. [Google provider](https://supabase.com/docs/guides/auth/social-sign-in/auth-google), [Expo linking](https://docs.expo.dev/linking/into-your-app/)
 
-App mở Home sau khi đăng nhập. Home và Search dùng access token của phiên hiện tại. Client thử lại một lần khi có token mới sau HTTP 401. API đọc yêu cầu hồ sơ đã hoàn tất.
+Sau khi đăng nhập, app gọi `GET /v1/me`. Tài khoản đã có hồ sơ vào Trang chủ. Tài khoản mới hoàn tất onboarding trước khi vào các tab chính. Client dùng access token của phiên hiện tại và thử lại một lần khi có token mới sau HTTP 401.
 
 ## Dữ liệu cho Home và Search
 
@@ -188,3 +188,21 @@ Kiểm thử HTTP với NestJS, PostgreSQL và token thử nghiệm đã đi qua
 | Gửi tin, mất phản hồi rồi chọn **Thử lại**. Đưa app xuống nền rồi mở lại. | Đã gửi khi bàn phím mở và gửi lại sau khi mô phỏng mất phản hồi trên Android. Hội thoại còn đúng một tin sau khi quay lại app. Đồng bộ qua nhiều trang đã qua test contract. |
 | Từ thông báo tin nhắn, mở chat đội. Rời đội rồi mở lại thông báo. | Contract đạt, đích trả 404 cho đọc và gửi, thông báo vẫn đánh dấu đã đọc được. Giao diện thu hồi lịch sử trên Android chờ xác nhận. |
 | Mở thông báo yêu cầu chat hoặc đơn ứng tuyển và quay lại bộ lọc **Chưa đọc**. | Đã mở yêu cầu chat từ bộ lọc Chưa đọc trên Android và xác nhận thông báo rời danh sách khi quay lại. Đích đơn đã kiểm tra qua HTTP. |
+
+## Hồ sơ và CV riêng tư
+
+Người dùng mới có thể chọn hoặc bỏ qua lĩnh vực quan tâm và lưu hồ sơ với tên hiển thị. Trong **Cá nhân**, người dùng chỉnh sửa kỹ năng, lịch rảnh và các liên kết minh chứng. Từ đội hình, thành viên có thể mở hồ sơ năng lực và yêu cầu trò chuyện.
+
+Trong **CV của tôi**, chọn PDF tối đa 5 MB để tải lên hoặc thay thế. Có thể mở hoặc gỡ CV hiện hành. Sau lỗi kết nối, app thử lại với cùng tệp và `Idempotency-Key`. Ứng viên có thể chia sẻ CV khi gửi đơn, thu hồi hoặc chia sẻ lại khi đơn đang chờ. Thay hoặc gỡ CV thu hồi quyền chia sẻ gắn với tệp cũ. [Hợp đồng CV](https://github.com/Multition/multition-api/blob/main/openapi/MVP-CONTRACT.md#cv-riêng-tư)
+
+Để thử onboarding, cài development build có các module chọn và mở PDF rồi chạy Metro.
+
+```bash
+EXPO_PUBLIC_DISCOVERY_SOURCE=mock EXPO_PUBLIC_MOCK_NEW_PROFILE=true npx expo start --dev-client
+```
+
+Đặt `EXPO_PUBLIC_MOCK_NEW_PROFILE=false` để dùng hồ sơ mẫu sẵn có. Ở chế độ mock, ứng viên và trưởng đội dùng chung đơn, hồ sơ và quyền chia sẻ CV trong phiên chạy. Bản development mới có thể mở tệp PDF đã chọn bằng trình đọc trên Android nếu thiết bị có trình đọc hỗ trợ.
+
+Typecheck và lint đạt. Test Applications đạt 14/14 và Discovery đạt 6/6. Test contract kiểm tra lưu hồ sơ, tải multipart, gửi lại sau HTTP 401, thử lại cùng mã yêu cầu và thu hồi quyền khi thay hoặc gỡ CV.
+
+Trên Android API 37 với dữ liệu mẫu, đã chọn lĩnh vực, kiểm tra tên bắt buộc, tạo và chỉnh hồ sơ, mở mục Quyền riêng tư, kiểm tra giới hạn PDF, tải lại khi mất phản hồi và mở PDF trong trình đọc Android. Đơn Spark đã nhận CV khi gửi và cập nhật đúng khi thu hồi rồi chia sẻ lại. Backend ghi hồ sơ và lưu CV qua R2 còn chờ kiểm thử tích hợp. [Issue mobile #8](https://github.com/Multition/multition-mobile/issues/8) · [Issue API #9](https://github.com/Multition/multition-api/issues/9)

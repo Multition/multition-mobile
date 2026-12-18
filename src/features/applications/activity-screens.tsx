@@ -2,26 +2,29 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Badge, formatDate, formatHours } from '@/features/discovery/ui';
+import { useAccount } from '@/features/profile/account';
 
 import type { Application } from './api';
 import { useApplicationsSource } from './source';
 import {
-  Avatar, Body, Button, closedReasons, ConfirmSheet, type Confirmation, Failure, Heading, Label,
+  ApplicationCvPanel, Avatar, Body, Button, closedReasons, ConfirmSheet, type Confirmation, Failure, Heading, Label,
   LoadState, Notice, Page, PageItems, Panel, palette, Row, Status, statuses,
 } from './ui';
 import {
-  useMyApplicationsViewModel, useMyProfileViewModel, useMyTeamsViewModel, usePostApplicationViewModel,
+  useApplicationViewModel, useMyApplicationsViewModel, useMyTeamsViewModel, usePostApplicationViewModel,
 } from './view-models';
 
-export function PersonalScreen({ myApplications, myTeams }: {
-  myApplications: () => void; myTeams: () => void;
+export function PersonalScreen({ myApplications, myTeams, editProfile, manageCv, privacy, signOut, signingOut, signOutError }: {
+  myApplications: () => void; myTeams: () => void; editProfile: () => void; manageCv: () => void;
+  privacy: () => void; signOut?: () => void; signingOut: boolean; signOutError: string | null;
 }) {
-  const me = useMyProfileViewModel();
+  const account = useAccount();
   const { demo } = useApplicationsSource();
   const [armed, setArmed] = useState(false);
-  const profile = me.result.status === 'ready' ? me.result.data.profile : null;
+  const profile = account.me?.profile;
 
   return <Page title="Cá nhân">
+    {!profile && <LoadState query={account} empty="Chưa có hồ sơ." />}
     {profile && <Panel>
       <View style={styles.identity}>
         <Avatar user={{ displayName: profile.data.displayName, avatarUrl: profile.avatarUrl }} />
@@ -34,16 +37,21 @@ export function PersonalScreen({ myApplications, myTeams }: {
         {profile.data.desiredRole && <Badge tone="neutral">{profile.data.desiredRole}</Badge>}
         {profile.data.availability && <Badge tone="neutral">{`${formatHours(profile.data.availability)}/tuần`}</Badge>}
       </View>
+      <Button label="Chỉnh sửa hồ sơ" tone="secondary" onPress={editProfile} />
     </Panel>}
     <View>
       <Row menu icon="people" title="Đội & bài đăng của tôi" subtitle="Quản lý tuyển thành viên" onPress={myTeams} />
       <Row menu icon="document" title="Ứng tuyển của tôi" subtitle="Theo dõi phản hồi từ các đội" onPress={myApplications} />
+      <Row menu icon="document" title="CV của tôi" onPress={manageCv} />
+      <Row menu title="Quyền riêng tư" onPress={privacy} />
     </View>
+    {signOut && <Button label="Đăng xuất" tone="secondary" disabled={signingOut} onPress={signOut} />}
+    {signOut && signOutError && <Notice error>{signOutError}</Notice>}
     {demo && <Panel>
       <Body>{`Dữ liệu mẫu · ${demo.captain ? 'Trưởng đội' : 'Ứng viên'}`}</Body>
       <Button label={demo.captain ? 'Đổi sang ứng viên' : 'Đổi sang trưởng đội'} tone="secondary"
         onPress={() => { demo.setCaptain(!demo.captain); setArmed(false); }} />
-      <Button label="Mô phỏng mất phản hồi lần gửi hoặc duyệt tới" tone="secondary"
+      <Button label="Mô phỏng mất phản hồi thao tác ghi tiếp theo" tone="secondary"
         onPress={() => { demo.loseNextResponse(); setArmed(true); }} />
       {armed && <Body>Đã yêu cầu mô phỏng cho một lần ghi dữ liệu.</Body>}
     </Panel>}
@@ -108,16 +116,15 @@ export function MyApplicationsScreen({ back, openApplication, openTracked, openT
 export function TrackedApplicationScreen({ id, back, home, openTeam }: {
   id?: string; back: () => void; home: () => void; openTeam: (id: string) => void;
 }) {
-  const vm = usePostApplicationViewModel(id);
-  const me = useMyProfileViewModel();
+  const vm = useApplicationViewModel(id);
   const [confirm, setConfirm] = useState(false);
-  const application = vm.application.result.status === 'ready' ? vm.application.result.data : null;
-  if (!application) return <Page title="Ứng tuyển của tôi" back={back}>
-    <LoadState query={vm.application} empty="Không tìm thấy đơn." />
+  if (vm.result.status !== 'ready') return <Page title="Ứng tuyển của tôi" back={back}>
+    <LoadState query={vm} empty="Không tìm thấy đơn." />
   </Page>;
 
+  const { application, me, own } = vm.result.data;
   const { team, competition, role } = application.post;
-  const own = me.result.status === 'ready' && me.result.data.userId === application.applicant.id;
+  const { cv } = me;
   return <Page title="Ứng tuyển của tôi" back={back}>
     <Panel>
       <Heading>{team.name} · {role}</Heading>
@@ -125,6 +132,8 @@ export function TrackedApplicationScreen({ id, back, home, openTeam }: {
       <Text style={styles.trackingStatus}>{application.status === 'PENDING' ? 'Đang chờ' : statuses[application.status]}</Text>
     </Panel>
     {application.closedReason && <Notice>{closedReasons[application.closedReason]}</Notice>}
+    <ApplicationCvPanel application={application} own={own} cvId={cv?.id} pending={vm.pending}
+      demoCv={vm.demoCv} open={() => void vm.openCv()} share={(id) => void vm.setCvSharing(id)} />
     <Failure failure={vm.failure} />
     {own && application.status === 'PENDING' && <Button label="Rút đơn ứng tuyển" tone="secondary"
       disabled={vm.pending} onPress={() => setConfirm(true)} />}
