@@ -10,7 +10,7 @@ globalThis.__DEV__ = false;
 await import('./fixtures/discovery-http.mjs');
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (['../discovery/mock', '../../lib/api', '../messaging/api', '../messaging/mock', '../profile/api'].includes(specifier)) {
+    if (['../admin/api', '../admin/mock', '../discovery/mock', '../../lib/api', '../messaging/api', '../messaging/mock', '../profile/api'].includes(specifier)) {
       return nextResolve(`${specifier}.ts`, context);
     }
     return nextResolve(specifier, context);

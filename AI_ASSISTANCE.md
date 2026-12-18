@@ -17,3 +17,9 @@ Trong issue #12, Codex đối chiếu Figma, OpenAPI và controller chat upstrea
 ## Issue #8 · Onboarding, hồ sơ năng lực và chia sẻ CV
 
 Tích hợp phiên Google OAuth từ nhánh `origin/feat/google-oauth` của Bảo Anh, bổ sung REST multipart, dữ liệu mẫu dùng chung với ứng tuyển và ca kiểm thử contract. Bằng chứng chạy và các ca Android nằm trong [README](README.md#ca-kiểm-thử-issue-8).
+
+## Issue #10 · Admin xác minh cuộc thi
+
+Codex mock dùng chung với cuộc thi/bài/đơn/thông báo,
+kiểm tra quyền và các ca contract; bổ sung refresh khi quay lại Home/Search.
+Kết quả typecheck, lint và test cùng giới hạn kiểm chứng nằm ở README mục issue #10.

@@ -13,9 +13,9 @@ import {
   useApplicationViewModel, useMyApplicationsViewModel, useMyProfileViewModel, useMyTeamsViewModel, usePostApplicationViewModel,
 } from './view-models';
 
-export function PersonalScreen({ myApplications, myTeams, editProfile, manageCv, privacy, signOut }: {
+export function PersonalScreen({ myApplications, myTeams, editProfile, manageCv, privacy, signOut, admin }: {
   myApplications: () => void; myTeams: () => void; editProfile: () => void; manageCv: () => void;
-  privacy: () => void; signOut?: () => void;
+  privacy: () => void; admin: () => void; signOut?: () => void;
 }) {
   const me = useMyProfileViewModel();
   const { demo } = useApplicationsSource();
@@ -43,13 +43,16 @@ export function PersonalScreen({ myApplications, myTeams, editProfile, manageCv,
       <Row menu icon="document" title="Ứng tuyển của tôi" subtitle="Theo dõi phản hồi từ các đội" onPress={myApplications} />
       <Row menu icon="document" title="Bằng chứng năng lực" onPress={editProfile} />
       <Row menu icon="document" title="CV của tôi" onPress={manageCv} />
+      {me.result.status === 'ready' && me.result.data.canModerateCompetitions &&
+        <Row menu title="Đề xuất cuộc thi" subtitle="Admin · Xác minh và xử lý" onPress={admin} />}
       <Row menu title="Quyền riêng tư" onPress={privacy} />
     </View>
     {signOut && <Button label="Đăng xuất" tone="secondary" onPress={signOut} />}
     {demo && <Panel>
-      <Body>{`Dữ liệu mẫu · ${demo.captain ? 'Trưởng đội' : 'Ứng viên'}`}</Body>
+      <Button label={demo.admin ? 'Tắt vai trò admin mẫu' : 'Đổi sang admin mẫu'} tone="secondary" onPress={() => demo.setAdmin(!demo.admin)} />
+      <Body>{`Dữ liệu mẫu · ${demo.admin ? 'Admin' : demo.captain ? 'Trưởng đội' : 'Ứng viên'}`}</Body>
       <Button label={demo.captain ? 'Đổi sang ứng viên' : 'Đổi sang trưởng đội'} tone="secondary"
-        onPress={() => { demo.setCaptain(!demo.captain); setArmed(false); }} />
+        onPress={() => { demo.setAdmin(false); demo.setCaptain(!demo.captain); setArmed(false); }} />
       <Button label="Mô phỏng mất phản hồi thao tác ghi tiếp theo" tone="secondary"
         onPress={() => { demo.loseNextResponse(); setArmed(true); }} />
       {armed && <Body>Đã yêu cầu mô phỏng cho một lần ghi dữ liệu.</Body>}

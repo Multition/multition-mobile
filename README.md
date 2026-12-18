@@ -183,3 +183,53 @@ Kết quả xác minh
 | Chọn PDF vượt 5.000.000 byte | App hiện lỗi giới hạn và giữ trạng thái CV hiện tại. |
 | Chọn PDF hợp lệ, tải lên mock và mở CV | Thấy tên tệp trong CV hiện tại. Android mở trình xem PDF. |
 | Nộp đơn Spark có chọn chia sẻ CV rồi thu hồi trong Theo dõi đơn | Đơn được gửi, màn theo dõi hiển thị đã chia sẻ, sau thu hồi chuyển sang chưa chia sẻ và có thể cấp lại quyền. |
+
+## Ca kiểm thử issue #10
+
+Màn admin dùng Expo Router (`activity/admin`, `activity/admin-review`) và MVVM trong
+`src/features/admin`. Tái sử dụng Page, Panel, Button, Badge và các trạng thái truy vấn của app.
+
+- Hiện menu **Cá nhân → Đề xuất cuộc thi** khi `GET /v1/me.canModerateCompetitions` là true.
+  Route trực tiếp cũng kiểm tra quyền; API vẫn quyết định quyền ở mỗi request.
+- Hàng chờ có phân trang, loading, empty, lỗi và thử lại. Chi tiết cho mở nguồn HTTPS,
+  chỉnh tên/ban tổ chức/URL/hạn đăng ký/nổi bật, VERIFY, UPDATE, tìm đích VERIFIED để MERGE và REJECT có lý do.
+- Gộp gửi `closeConflictingTeams: false` trước. Chỉ sau lỗi `COMPETITION_MERGE_CONFLICT`
+  và thao tác xác nhận riêng mới gửi true. Contract chưa có danh sách đội xung đột,
+  nên màn hình giải thích hậu quả chung, không bịa tên/số lượng đội như dữ liệu cố định trong prototype.
+- Sau quyết định, mock dùng chung cập nhật cuộc thi, bài, đơn và thông báo.
+  Màn dữ liệu tải lại khi focus/foreground. Xác minh giữ competitionId;
+  gộp giữ post/application ID; từ chối giữ lịch sử và đóng đúng các đơn đang chờ.
+- 403, 401, 404, quyết định đã được xử lý, URL trùng, validation và mất mạng có thông báo.
+  Mutation khóa bấm lặp; gửi lại cùng quyết định dùng tính idempotent của endpoint.
+
+### Chạy dữ liệu mẫu và API thật
+
+Development mặc định dùng mock typed. Hoàn tất hồ sơ mẫu, vào **Cá nhân → Đổi sang admin mẫu**,
+đợi menu **Đề xuất cuộc thi**, rồi mở đề xuất **Đổi mới sáng tạo trẻ / Spark**.
+Tắt vai trò admin mẫu để kiểm tra quyền. Reload toàn app khởi tạo lại kho dữ liệu mẫu.
+
+Để dùng API thật, đặt `EXPO_PUBLIC_DISCOVERY_SOURCE=api` và `EXPO_PUBLIC_API_URL` tới môi trường
+đã triển khai, khởi động lại Expo, đăng nhập tài khoản được backend cấp quyền admin.
+Release luôn dùng API thật; không tự chuyển sang mock khi lỗi API. Adapter gửi Bearer token,
+refresh 401 tối đa một lần qua session hiện có và gọi đúng:
+
+- `GET /v1/admin/competitions?cursor=...`
+- `GET /v1/admin/competitions/{competitionId}`
+- `PATCH /v1/admin/competitions/{competitionId}` với union `CompetitionReviewInput`.
+
+Checkout API local còn nền bootstrap; phiên này **chưa kiểm thử với API triển khai thật**.
+
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| `npm run typecheck` | PASS; sinh lại `.expo/types/router.d.ts` bằng generator Expo sau khi thêm route, không ép kiểu route |
+| `npm run lint` | PASS, không lỗi/cảnh báo |
+| `npm run test:admin-contract` | 9/9 PASS: quyền, HTTP/refresh, VERIFY/UPDATE, replay/mất phản hồi, URL trùng, tranh chấp, MERGE thường và xung đột, đóng chọn lọc, REJECT |
+| `npm run test:applications-contract` | 14/14 PASS, gồm hồi quy đăng đề xuất cùng URL |
+| `npm run test:discovery-contract` | 5/5 PASS |
+| Thao tác Android | CHƯA CHẠY: `adb devices` không có thiết bị; yêu cầu mở Pixel 4 bị từ chối |
+| Thao tác web / so sánh giao diện render | CHƯA CHẠY: yêu cầu chạy Expo dev server bị từ chối; chưa có screenshot app làm bằng chứng |
+
+Các test HTTP ở trên giả lập response tại transport; không phải bằng chứng tích hợp backend.
+Figma đã đọc được context, screenshot và interaction; font/icon native dùng component có sẵn,
+chưa thể kết luận độ khớp hình ảnh khi chưa chạy UI.

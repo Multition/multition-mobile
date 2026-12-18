@@ -1,6 +1,7 @@
 import { ApiError, requestApiJson, type GetAccessToken } from '@/lib/api';
 import type { components, paths } from '@/types/generated/mvp-v1';
 
+import { createAdminApi, type AdminApi } from '../admin/api';
 import { createMessagingApi, type MessagingApi } from '../messaging/api';
 import { createProfileApi, type ProfileApi } from '../profile/api';
 
@@ -20,7 +21,7 @@ export type EditPostInput = Schemas['UpdateRecruitmentPostInput'];
 export type Me = Schemas['Me'];
 export type Profile = Schemas['Profile'];
 
-export type ApplicationsApi = MessagingApi & ProfileApi & {
+export type ApplicationsApi = MessagingApi & ProfileApi & AdminApi & {
   myApplications(cursor: string | undefined, signal: AbortSignal): Promise<ApplicationPage>;
   postApplications(postId: string, cursor: string | undefined, signal: AbortSignal): Promise<ApplicationPage>;
   application(id: string, signal: AbortSignal): Promise<Application>;
@@ -62,6 +63,7 @@ export function createApplicationsApi(getAccessToken?: GetAccessToken): Applicat
 
   return {
     ...createMessagingApi(request),
+    ...createAdminApi(request),
     ...createProfileApi(request),
     myApplications: (cursor, signal) => request('/v1/me/applications', {}, { query: { cursor }, signal }),
     postApplications: (postId, cursor, signal) =>

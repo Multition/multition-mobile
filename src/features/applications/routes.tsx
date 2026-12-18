@@ -66,7 +66,7 @@ export function ApplyRoute({ tab }: { tab: 'home' | 'search' }) {
 export function ActivityRoute() {
   const router = useRouter();
   const auth = useAuth();
-  return <PersonalScreen editProfile={() => router.push('/activity/edit-profile')}
+  return <PersonalScreen admin={() => router.push('/activity/admin')} editProfile={() => router.push('/activity/edit-profile')}
     manageCv={() => router.push('/activity/cv')} privacy={() => router.push('/activity/privacy')}
     signOut={usesMockDiscovery ? undefined : () => void auth.signOut()}
     myApplications={() => router.push('/activity/my-applications')}

@@ -30,6 +30,7 @@ function AppTabs({ enabled }: { enabled: boolean }) {
   const { account, completed } = useProfileSession();
   const needsProfile = enabled && !completed && account.result.status === 'ready';
   const [section, screen] = useSegments();
+  const inAdmin = section === 'activity' && (screen === 'admin' || screen === 'admin-review');
   const inConversation = (section === 'messaging' && screen === 'conversation') ||
     (section === 'activity' && screen === 'team-chat');
   return (
@@ -39,7 +40,7 @@ function AppTabs({ enabled }: { enabled: boolean }) {
         headerShown: false,
         tabBarActiveTintColor: colors.teal,
         tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: (!completed || inConversation) ? { display: 'none' } : { backgroundColor: colors.paper, borderTopColor: colors.border },
+        tabBarStyle: (!completed || inConversation || inAdmin) ? { display: 'none' } : { backgroundColor: colors.paper, borderTopColor: colors.border },
         tabBarLabelStyle: { fontSize: 11, fontWeight: '500' },
       }}>
         <Tabs.Screen name="index" options={{ href: null }} />

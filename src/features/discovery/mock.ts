@@ -209,13 +209,14 @@ function waitForMock(signal: AbortSignal) {
 export function createMockDiscoveryApi(
   projectPost: (post: RecruitmentPost) => RecruitmentPost = (post) => post,
   posts = mockRecruitmentPosts,
+  competitions: readonly Competition[] = mockCompetitions,
 ): DiscoveryApi {
   return {
     async listCompetitions({ q = '', category, featured = false, cursor, limit = 20 }, signal) {
       await waitForMock(signal);
       const term = searchTerm(q, limit);
       const scope = JSON.stringify(['competitions', q.trim(), category ?? null, featured, limit]);
-      const items = mockCompetitions
+      const items = competitions
         .filter((item) => item.verificationStatus === 'VERIFIED' &&
           (!category || item.category === category) &&
           (!featured || item.featured) &&
@@ -227,7 +228,7 @@ export function createMockDiscoveryApi(
     async getCompetition(id, signal) {
       await waitForMock(signal);
       const competitionId = validId(id);
-      const item = mockCompetitions.find((entry) => entry.id === competitionId && entry.verificationStatus === 'VERIFIED');
+      const item = competitions.find((entry) => entry.id === competitionId && entry.verificationStatus === 'VERIFIED');
       if (!item) throw new ApiError(404, 'NOT_FOUND');
       return item;
     },
@@ -235,7 +236,7 @@ export function createMockDiscoveryApi(
       await waitForMock(signal);
       const term = searchTerm(q, limit);
       const id = competitionId === undefined ? undefined : validId(competitionId);
-      if (id && !mockCompetitions.some((item) => item.id === id && item.verificationStatus === 'VERIFIED')) {
+      if (id && !competitions.some((item) => item.id === id && item.verificationStatus === 'VERIFIED')) {
         throw new ApiError(404, 'NOT_FOUND');
       }
       const scope = JSON.stringify(['recruitment-posts', q.trim(), id ?? null, limit]);
