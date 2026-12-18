@@ -40,6 +40,13 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "owner": "trannhatbaoanhs-team",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "8a752e65-cf5b-4b64-92ff-989897cd821c"
+      }
     }
   }
 }
