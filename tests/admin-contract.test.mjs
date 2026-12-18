@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-process.env.EXPO_PUBLIC_API_URL = 'http://localhost:4000';
+process.env.EXPO_PUBLIC_API_URL = 'https://api.example.test';
 globalThis.__DEV__ = false;
 await import('./fixtures/discovery-http.mjs');
 registerHooks({ resolve(specifier, context, next) {
@@ -70,6 +70,31 @@ test('reject requires a reason, closes applications and leaves readable history'
   assert.equal((await discovery.getPost(pending.id, signal)).status, 'CLOSED');
   assert.equal((await admin.pendingCompetitions(undefined, signal)).items.length, 0);
   assert.ok((await applicant.notifications(false, undefined, signal)).items.some((n) => n.type === 'APPLICATION_CLOSED'));
+});
+test('failed publication leaves no proposal and a rejected source can be proposed again', async () => {
+  const { store, admin } = setup();
+  const captain = store.apiFor(mockApplicant);
+  const newTeam = { name: 'Prototype Lab', targetTeamSize: 2, competitionProposal: {
+    title: 'Design Sprint', organizerName: 'Student Club', category: 'DESIGN',
+    officialUrl: 'https://example.test/design-sprint',
+  } };
+  const post = {
+    role: 'Designer', slotsTotal: 1, description: 'Thiết kế prototype cho cuộc thi.',
+    requiredSkills: ['Figma'], commitment: { mode: 'ONLINE', minHoursPerWeek: 4, maxHoursPerWeek: 6 },
+    closesAt: new Date(Date.now() + 86_400_000).toISOString(),
+  };
+  const before = await admin.pendingCompetitions(undefined, signal);
+  await assert.rejects(() => captain.publishPost({ newTeam, post: { ...post, slotsTotal: 2 } }, 'no-seats'),
+    { code: 'TEAM_CAPACITY_EXCEEDED' });
+  assert.deepEqual(await admin.pendingCompetitions(undefined, signal), before);
+
+  const first = await captain.publishPost({ newTeam, post }, 'new-proposal');
+  const originalId = first.competition.id;
+  await admin.resolveCompetition(originalId, { action: 'REJECT', reason: 'Cần đối chiếu nguồn.' });
+  const second = await captain.publishPost({ newTeam, post }, 'corrected-proposal');
+  assert.notEqual(second.competition.id, originalId);
+  assert.equal(second.competition.verificationStatus, 'PENDING_VERIFICATION');
+  assert.equal((await admin.competitionReview(originalId, signal)).verificationStatus, 'REJECTED');
 });
 test('lost response retries same decision and duplicate URLs return a resource', async () => {
   const { store, admin, pending } = setup(); const id = pending.competition.id;

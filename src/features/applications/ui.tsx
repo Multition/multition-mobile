@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Badge, colors, Icon, MoreResults, QueryState } from '@/features/discovery/ui';
@@ -29,11 +29,11 @@ export const closedReasons: Record<NonNullable<Application['closedReason']>, str
   COMPETITION_MERGE_CONFLICT: 'Bài tuyển đã đóng sau khi gộp cuộc thi.',
 };
 
-export function Page({ title, back, footer, headerAction, white, safeBottom, children }: PropsWithChildren<{
-  title: string; back?: () => void; footer?: ReactNode; headerAction?: ReactNode; white?: boolean; safeBottom?: boolean;
+export function Page({ title, back, footer, headerAction, white, keyboard, standalone, children }: PropsWithChildren<{
+  title: string; back?: () => void; footer?: ReactNode; headerAction?: ReactNode; white?: boolean;
+  keyboard?: boolean; standalone?: boolean;
 }>) {
-  return (
-    <SafeAreaView edges={safeBottom ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']} style={styles.safe}>
+  const content = <>
       <View style={styles.header}>
         {back && <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={back} style={styles.back}>
           <Icon name="back" size={18} />
@@ -46,8 +46,10 @@ export function Page({ title, back, footer, headerAction, white, safeBottom, chi
         {children}
       </ScrollView>
       {footer && <View style={styles.footer}>{footer}</View>}
-    </SafeAreaView>
-  );
+  </>;
+  return <SafeAreaView edges={standalone ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']} style={styles.safe}>
+    {keyboard ? <KeyboardAvoidingView behavior="padding" style={styles.safe}>{content}</KeyboardAvoidingView> : content}
+  </SafeAreaView>;
 }
 
 export function Panel({ children, tint }: PropsWithChildren<{ tint?: boolean }>) {

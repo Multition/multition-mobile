@@ -7,25 +7,27 @@ import type { GetAccessToken } from '@/lib/api';
 import { createApplicationsApi, type ApplicationsApi } from './api';
 import { createApplicationsMock, mockApplicant, mockCaptain, mockAdmin } from './mock';
 
+const demoUsers = { applicant: mockApplicant, captain: mockCaptain, admin: mockAdmin };
+type DemoRole = keyof typeof demoUsers;
+
 type DemoSession = {
-  captain: boolean;
-  admin: boolean;
-  setAdmin: (value: boolean) => void;
-  setCaptain: (value: boolean) => void;
+  role: DemoRole;
+  setRole: (role: DemoRole) => void;
   loseNextResponse: () => void;
+  hasProfile: boolean;
 };
 
+const newApplicant = process.env.EXPO_PUBLIC_MOCK_NEW_PROFILE === 'true';
 const Context = createContext<{ api: ApplicationsApi; demo?: DemoSession }>({ api: createApplicationsApi() });
 
 export function ApplicationProviders({ children, getAccessToken }: PropsWithChildren<{ getAccessToken?: GetAccessToken }>) {
-  const [admin, setAdmin] = useState(false);
-  const [captain, setCaptain] = useState(false);
-  const [mock] = useState(() => usesMockDiscovery ? createApplicationsMock({ newApplicant: true }) : undefined);
-  const user = admin ? mockAdmin : captain ? mockCaptain : mockApplicant;
+  const [role, setRole] = useState<DemoRole>('applicant');
+  const [mock] = useState(() => usesMockDiscovery ? createApplicationsMock({ newApplicant }) : undefined);
+  const user = demoUsers[role];
   const session = useMemo(() => ({
     api: mock ? mock.apiFor(user) : createApplicationsApi(getAccessToken),
-    demo: mock ? { captain, setCaptain, admin, setAdmin, loseNextResponse: mock.loseNextResponse } : undefined,
-  }), [admin, captain, user, mock, getAccessToken]);
+    demo: mock ? { role, setRole, loseNextResponse: mock.loseNextResponse, hasProfile: mock.hasProfile(user) } : undefined,
+  }), [role, user, mock, getAccessToken]);
 
   const discovery = useMemo(() => {
     if (!mock) return undefined;

@@ -1,10 +1,10 @@
 import { createAdminMock } from '../admin/mock';
 import { mockCompetitions, mockRecruitmentPosts, reference } from '../discovery/mock';
-import type { Competition, CompetitionReference } from '../discovery/api';
+import type { Competition } from '../discovery/api';
 import { ApiError } from '../../lib/api';
 
 import { createMessagingMock } from '../messaging/mock';
-import type { CvFile } from '../profile/api';
+import { MAX_CV_BYTES } from '../profile/api';
 
 import type {
   Application, ApplicationsApi, ManagedPost, Me, Membership, Post, PostDetail, Profile, SubmitInput, Team, User,
@@ -38,11 +38,11 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
   const competitions: Competition[] = mockCompetitions.map((c) => ({ ...c }));
   for (const post of posts) {
     if (!competitions.some((c) => c.id === post.competition.id)) competitions.push({
-      ...mockCompetitions[0], ...post.competition, featured: false,
+      ...post.competition, featured: false, description: '', registrationDeadlineAt: null,
+      locationLabel: null, mode: null, minTeamSize: null, maxTeamSize: null,
       organizerName: 'CLB Sinh viên', officialUrl: `https://example.org/proposals/${post.competition.id}`,
     });
   }
-  const proposals = new Map<string, CompetitionReference>();
   const publications = new Map<string, { payload: string; postId: string }>();
   let sequence = 0;
   let loseResponse = false;
@@ -54,9 +54,12 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
   const profiles = new Map<string, Profile>();
   const cvs = new Map<string, NonNullable<Me['cv']>>(newApplicant ? [] : [[mockApplicant.id, cv]]);
   const cvFiles = new Map<string, string>();
-  const uploads = new Map<string, { file: CvFile; cvId: string }>();
+  const uploads = new Map<string, { fingerprint: string; cvId: string }>();
+  const hasProfile = (user: User) => !newApplicant || user.id !== mockApplicant.id || profiles.has(user.id);
 
   function revokeCv(userId: string, cvId: string) {
+    const uri = cvFiles.get(cvId);
+    if (uri?.startsWith('blob:')) URL.revokeObjectURL?.(uri);
     cvFiles.delete(cvId);
     for (const application of applications) {
       if (application.applicant.id === userId) application.cvShared = false;
@@ -227,8 +230,8 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
       ...messaging.apiFor(user),
       ...adminFor(userId === mockAdmin.id),
       async me() {
-        return { userId, profile: newApplicant && userId === mockApplicant.id && !profiles.has(userId)
-          ? null : profile(user), cv: cvs.get(userId) ?? null, canModerateCompetitions: userId === mockAdmin.id };
+        return { userId, profile: hasProfile(user) ? profile(user) : null, cv: cvs.get(userId) ?? null,
+          canModerateCompetitions: userId === mockAdmin.id };
       },
       async profile(personId) {
         const saved = profiles.get(personId);
@@ -246,34 +249,35 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
         return saved;
       },
       async uploadCv(file, key) {
-        const requestKey = `${userId}:${key}`;
-        const previous = uploads.get(requestKey);
-        const current = cvs.get(userId);
-        if (previous) {
-          if (previous.file.name !== file.name || previous.file.uri !== file.uri || previous.file.size !== file.size) {
-            return conflict('IDEMPOTENCY_KEY_REUSED');
-          }
-          if (!current || previous.cvId !== current.id) return conflict('CV_NOT_CURRENT');
-          return current;
-        }
-        if (file.size > 5_000_000) throw new ApiError(413, 'PAYLOAD_TOO_LARGE');
-        if (!file.name.toLowerCase().endsWith('.pdf') || file.size <= 0 ||
+        if (!hasProfile(user)) throw new ApiError(403, 'PROFILE_REQUIRED');
+        const sizeBytes = file.size ?? file.file?.size ?? 125_000;
+        if (sizeBytes > MAX_CV_BYTES) throw new ApiError(413, 'PAYLOAD_TOO_LARGE');
+        if (!file.name.toLowerCase().endsWith('.pdf') || sizeBytes <= 0 ||
           (file.mimeType && !['application/pdf', 'application/octet-stream'].includes(file.mimeType))) {
           throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE');
         }
-        const saved = { id: id(), fileName: file.name, sizeBytes: file.size, uploadedAt: new Date().toISOString() };
+        const requestKey = `${userId}:${key}`;
+        const fingerprint = JSON.stringify([file.name, file.uri, sizeBytes, file.lastModified]);
+        const previous = uploads.get(requestKey);
+        const current = cvs.get(userId);
+        if (previous) {
+          if (previous.fingerprint !== fingerprint) return conflict('IDEMPOTENCY_KEY_REUSED');
+          if (!current || previous.cvId !== current.id) return conflict('CV_NOT_CURRENT');
+          return current;
+        }
+        const saved = { id: id(), fileName: file.name, sizeBytes, uploadedAt: new Date().toISOString() };
         if (current) revokeCv(userId, current.id);
         cvs.set(userId, saved);
         cvFiles.set(saved.id, file.uri);
-        uploads.set(requestKey, { file, cvId: saved.id });
+        uploads.set(requestKey, { fingerprint, cvId: saved.id });
         return saved;
       },
       async removeCv(cvId) {
-        if (cvs.get(userId)?.id !== cvId) return notFound();
+        if (cvs.get(userId)?.id !== cvId) return;
         revokeCv(userId, cvId);
         cvs.delete(userId);
       },
-      async ownCvLink() { return cvLinkFor(userId); },
+      async myCvLink() { return cvLinkFor(userId); },
       async myApplications(cursor) {
         for (const post of posts) projectPost(post);
         return page(applications.filter(own).map(shared), cursor);
@@ -384,27 +388,31 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
           team = current.team;
         } else {
           const newTeam = input.newTeam;
-          let competition: CompetitionReference;
-          let proposedSource: string | undefined;
+          let competition: Competition;
           if ('competitionId' in newTeam) {
             const verified = competitions.find((item) => item.id === newTeam.competitionId && item.verificationStatus === 'VERIFIED') ?? notFound();
             if (newTeam.targetTeamSize < (verified.minTeamSize ?? 2) ||
               newTeam.targetTeamSize > (verified.maxTeamSize ?? Infinity)) throw new ApiError(422, 'VALIDATION_FAILED');
-            competition = reference(verified);
+            competition = verified;
           } else {
             const proposal = newTeam.competitionProposal;
             const source = sourceKey(proposal.officialUrl);
-            const verified = competitions.find((item) => item.verificationStatus === 'VERIFIED' && sourceKey(item.officialUrl) === source);
-            if (verified) throw new ApiError(409, 'COMPETITION_ALREADY_EXISTS', undefined, { kind: 'COMPETITION', id: verified.id });
-            proposedSource = source;
-            competition = proposals.get(source) ?? { id: id(), title: proposal.title, category: proposal.category,
-              coverImageUrl: null, verificationStatus: 'PENDING_VERIFICATION', reviewReason: null };
-            if (!competitions.some((c) => c.id === competition.id)) competitions.push({ ...mockCompetitions[0], ...competition, ...proposal, featured: false, registrationDeadlineAt: null });
+            const active = competitions.find((item) => ['VERIFIED', 'PENDING_VERIFICATION'].includes(item.verificationStatus) &&
+              sourceKey(item.officialUrl) === source);
+            if (active?.verificationStatus === 'VERIFIED') {
+              throw new ApiError(409, 'COMPETITION_ALREADY_EXISTS', undefined, { kind: 'COMPETITION', id: active.id });
+            }
+            competition = active ?? {
+              ...proposal, id: id(), coverImageUrl: null, verificationStatus: 'PENDING_VERIFICATION', reviewReason: null,
+              mode: null, locationLabel: null, registrationDeadlineAt: null, featured: false, description: '',
+              minTeamSize: null, maxTeamSize: null,
+            };
           }
           if (inCompetition(competition.id, userId)) conflict('ALREADY_IN_TEAM');
           if (input.post.slotsTotal > newTeam.targetTeamSize - 1) conflict('TEAM_CAPACITY_EXCEEDED');
-          team = { id: id(), name: newTeam.name, targetTeamSize: newTeam.targetTeamSize, competition, confirmedMemberCount: 1 };
-          if (proposedSource) proposals.set(proposedSource, competition);
+          team = { id: id(), name: newTeam.name, targetTeamSize: newTeam.targetTeamSize,
+            competition: reference(competition), confirmedMemberCount: 1 };
+          if (!competitions.includes(competition)) competitions.push(competition);
           members.set(team.id, [{ id: id(), user, role: 'CAPTAIN', recruitedRole: null, joinedAt: stamp }]);
           conversations.set(team.id, id());
           for (const app of applications) {
@@ -465,7 +473,7 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
     return post.targetTeamSize < (target.minTeamSize ?? 1) || post.targetTeamSize > (target.maxTeamSize ?? Infinity) ||
       inCompetition(target.id, post.captain.id);
   }
-  const adminFor = createAdminMock(competitions, posts, (source, input, target) => {
+  const adminFor = createAdminMock(competitions, posts, sourceKey, (source, input, target) => {
     const affected = posts.filter((p) => p.competition.id === source.id);
     const blocked = new Set(affected.filter((p) => target && conflictingTeam(p, target)).map((p) => p.team.id));
     const notified = new Set<string>();
@@ -514,5 +522,5 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
       sendChatRequest: (...args) => respond(api.sendChatRequest(...args)) };
   }
 
-  return { apiFor, posts, competitions, projectPost, viewPost, loseNextResponse: () => { loseResponse = true; } };
+  return { apiFor, posts, competitions, projectPost, viewPost, hasProfile, loseNextResponse: () => { loseResponse = true; } };
 }

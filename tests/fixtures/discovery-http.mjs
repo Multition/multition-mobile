@@ -8,6 +8,9 @@ registerHooks({
     if (specifier === 'react-native') {
       return { url: 'data:text/javascript,export const Platform = { OS: "web" };', shortCircuit: true };
     }
+    if (specifier === './monitoring') {
+      return { url: 'data:text/javascript,export function reportApiFailure() {}', shortCircuit: true };
+    }
     const uri = specifier === '@/lib/api' ? new URL('../../src/lib/api.ts', import.meta.url).href : specifier;
     const resolution = nextResolve(uri, context);
     return resolution.url.endsWith('.ts') ? { ...resolution, format: 'module-typescript' } : resolution;

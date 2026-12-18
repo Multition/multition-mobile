@@ -34,25 +34,25 @@ export function MessagingStack() {
 
 export function NotificationsRoute() {
   const { demo } = useApplicationsSource();
-  return <NotificationsScreen key={String(demo?.captain)} {...useMessagingNavigation()} />;
+  return <NotificationsScreen key={String(demo?.role)} {...useMessagingNavigation()} />;
 }
 
 export function ConversationsRoute() {
   const { demo } = useApplicationsSource();
   const router = useRouter();
-  return <ConversationsScreen key={String(demo?.captain)} {...useMessagingNavigation()}
+  return <ConversationsScreen key={String(demo?.role)} {...useMessagingNavigation()}
     requests={() => router.push('/messaging/requests')} />;
 }
 
 export function RequestsRoute() {
   const { demo } = useApplicationsSource();
-  return <RequestsScreen key={String(demo?.captain)} {...useMessagingNavigation()} />;
+  return <RequestsScreen key={String(demo?.role)} {...useMessagingNavigation()} />;
 }
 
 export function RequestRoute() {
   const id = single(useLocalSearchParams().id);
   const { demo } = useApplicationsSource();
-  return <RequestScreen key={`${id}:${demo?.captain}`} id={id} {...useMessagingNavigation()} />;
+  return <RequestScreen key={`${id}:${demo?.role}`} id={id} {...useMessagingNavigation()} />;
 }
 
 export function OpeningRoute() {
@@ -62,7 +62,7 @@ export function OpeningRoute() {
   const { demo } = useApplicationsSource();
   const router = useRouter();
   const navigation = useMessagingNavigation();
-  return <OpeningScreen key={`${recipientId}:${postId}:${demo?.captain}`} recipientId={recipientId} postId={postId}
+  return <OpeningScreen key={`${recipientId}:${postId}:${demo?.role}`} recipientId={recipientId} postId={postId}
     back={navigation.back} open={(target) => {
       if (target.kind === 'CHAT_REQUEST') router.replace({ pathname: '/messaging/request', params: { id: target.id } });
       else if (target.kind === 'CONVERSATION') router.replace({ pathname: '/messaging/conversation', params: { id: target.id } });
@@ -76,7 +76,7 @@ export function ConversationRoute() {
   const { demo } = useApplicationsSource();
   const router = useRouter();
   const { back } = useMessagingNavigation();
-  return <ConversationScreen key={`${id}:${teamId}:${demo?.captain}`} id={id} teamId={teamId} back={back}
+  return <ConversationScreen key={`${id}:${teamId}:${demo?.role}`} id={id} teamId={teamId} back={back}
     openTeam={(id) => router.push({ pathname: '/activity/team', params: { id, fromChat: '1' } })}
     notifications={() => router.dismissTo('/notifications')} home={() => router.dismissTo('/home')} />;
 }

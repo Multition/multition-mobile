@@ -1,9 +1,9 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import * as Linking from 'expo-linking';
 import { AppState } from 'react-native';
 
 import { completeGoogleSignIn, signInWithGoogle } from './google-oauth';
-import { authUnavailableReason, supabase } from './supabase';
+import { authUnavailableReason, getSessionAccessToken, supabase } from './supabase';
 
 type AuthState = {
   userId: string | null;
@@ -11,6 +11,7 @@ type AuthState = {
   busy: boolean;
   unavailableReason: string | null;
   error: string | null;
+  getAccessToken: (rejectedToken?: string) => Promise<string | null>;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -23,6 +24,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inProgress = useRef(false);
+  const getAccessToken = useCallback((rejectedToken?: string) =>
+    getSessionAccessToken(userId, rejectedToken), [userId]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -84,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       busy,
       unavailableReason: authUnavailableReason,
       error,
+      getAccessToken,
       signIn: () => run(signInWithGoogle, 'Không thể đăng nhập Google. Vui lòng thử lại.'),
       signOut: () => run(async () => {
         const result = await supabase?.auth.signOut({ scope: 'local' });

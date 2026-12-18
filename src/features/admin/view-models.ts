@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useApplicationsSource } from '../applications/source';
+import { uncertain, useOperation } from '../applications/view-models';
 import { usePages, useRefreshOnFocus, useResource } from '../discovery/queries';
 import { useDiscoveryApi } from '../discovery/source';
 import { ApiError } from '../../lib/api';
@@ -11,17 +12,11 @@ export function adminError(error: unknown) {
     if (error.status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
     if (error.status === 404) return 'Không tìm thấy đề xuất hoặc bạn không còn quyền xem.';
     if (error.code === 'COMPETITION_REVIEW_RESOLVED') return 'Đề xuất đã được xử lý trên thiết bị khác. Tải lại để xem kết quả mới.';
-    if (error.code === 'COMPETITION_MERGE_CONFLICT') return 'Có đội xung đột với cuộc thi đích do trưởng đội hoặc quy mô đội. Chưa có dữ liệu nào thay đổi.';
+    if (error.code === 'COMPETITION_MERGE_CONFLICT') return 'Có đội xung đột với cuộc thi đích do trưởng đội hoặc quy mô đội.';
     if (error.code === 'COMPETITION_ALREADY_EXISTS') return 'URL này thuộc cuộc thi khác. Kiểm tra cuộc thi trùng trước khi tiếp tục.';
     if (error.status === 422) return 'Thông tin chưa hợp lệ hoặc quy mô không phù hợp với đội hiện tại. Kiểm tra lại các trường.';
   }
   return 'Không thể hoàn tất yêu cầu. Kiểm tra kết nối và thử lại.';
-}
-export function useAdminAccess() {
-  const { api, demo } = useApplicationsSource();
-  const account = useResource(api.me);
-  useRefreshOnFocus(account.retry);
-  return { ...account, demo, allowed: account.result.status === 'ready' && account.result.data.canModerateCompetitions };
 }
 export function useQueue() {
   const { api } = useApplicationsSource();
@@ -31,30 +26,53 @@ export function useQueue() {
 }
 export function useReview(id: string) {
   const { api } = useApplicationsSource();
-  const load = useCallback((signal: AbortSignal) => api.competitionReview(id, signal), [api, id]);
+  const load = useCallback((signal: AbortSignal) => id ? api.competitionReview(id, signal)
+    : Promise.reject(new ApiError(404, 'NOT_FOUND')), [api, id]);
   const query = useResource(load);
-  const [pending, setPending] = useState(false);
-  const lock = useRef(false);
-  const [error, setError] = useState<unknown>();
-  const [saved, setSaved] = useState<Review>();
+  const operation = useOperation();
+  const [saved, setSaved] = useState<{ record: Review; action: ReviewInput['action'] }>();
   const [conflict, setConflict] = useState<Extract<ReviewInput, { action: 'MERGE' }>>();
-  useRefreshOnFocus(query.retry);
+  const [retryInput, setRetryInput] = useState<ReviewInput>();
+
   async function submit(input: ReviewInput) {
-    if (lock.current) return;
-    lock.current = true; setPending(true); setError(undefined); setConflict(undefined);
-    try { setSaved(await api.resolveCompetition(id, input)); }
-    catch (cause) {
-      setError(cause);
-      if (cause instanceof ApiError && cause.code === 'COMPETITION_MERGE_CONFLICT' && input.action === 'MERGE') setConflict(input);
-    } finally { lock.current = false; setPending(false); }
+    const result = await operation.run(() => api.resolveCompetition(id, input));
+    if (!result) return;
+    setConflict(undefined);
+    setRetryInput(undefined);
+    if ('data' in result) {
+      setSaved({ record: result.data, action: input.action });
+    } else if (result.cause instanceof ApiError && result.cause.code === 'COMPETITION_MERGE_CONFLICT' &&
+      input.action === 'MERGE' && !input.closeConflictingTeams) {
+      setConflict(input);
+    } else if (uncertain(result.cause)) {
+      setRetryInput(input);
+    }
   }
+
+  function clearError() {
+    operation.clearError();
+    setConflict(undefined);
+    setRetryInput(undefined);
+  }
+
+  const error = operation.failure?.cause;
   const blocked = error instanceof ApiError && [401, 403, 404].includes(error.status);
-  return { ...query, pending, error, saved, conflict, blocked, submit,
-    clearError: () => { setError(undefined); setConflict(undefined); },
-    reload: () => { setError(undefined); setConflict(undefined); query.retry(); } };
+  return {
+    ...query, pending: operation.pending, error, saved, conflict, retryInput, blocked, submit, clearError,
+    reload: () => { clearError(); query.retry(); },
+  };
 }
-export function useMergeTargets(q: string) {
+export function useVerifiedCompetitions(keyword: string) {
   const api = useDiscoveryApi();
-  const load = useCallback((cursor: string | undefined, signal: AbortSignal) => api.listCompetitions({ q, cursor }, signal), [api, q]);
-  return usePages(load);
+  const q = keyword.trim();
+  const [debounced, setDebounced] = useState(q);
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebounced(q), 300);
+    return () => clearTimeout(timeout);
+  }, [q]);
+  const load = useCallback((cursor: string | undefined, signal: AbortSignal) =>
+    api.listCompetitions({ q: debounced || undefined, cursor }, signal), [api, debounced]);
+  const pages = usePages(q === debounced ? load : null);
+  useRefreshOnFocus(pages.retry);
+  return pages;
 }

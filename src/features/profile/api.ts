@@ -1,40 +1,45 @@
-import type { requestApiJson } from '@/lib/api';
-import type { components, paths } from '@/types/generated/mvp-v1';
+import type { DocumentPickerAsset } from 'expo-document-picker';
+
+import type { MvpRequest } from '@/lib/api';
+import type { components } from '@/types/generated/mvp-v1';
 
 type Schemas = components['schemas'];
-
 export type { Schemas as ProfileSchemas };
 export type ProfileInput = Schemas['ProfileInput'];
-export type CvFile = { uri: string; name: string; size: number; mimeType?: string; file?: File };
+export type Profile = Schemas['Profile'];
+export type Me = Schemas['Me'];
+export type CvMetadata = Schemas['CvMetadata'];
+export type CvFile = DocumentPickerAsset;
+
+export const MAX_CV_BYTES = 5_000_000;
 
 export type ProfileApi = {
-  me(signal: AbortSignal): Promise<Schemas['Me']>;
-  profile(userId: string, signal: AbortSignal): Promise<Schemas['Profile']>;
-  saveProfile(body: ProfileInput): Promise<Schemas['Profile']>;
-  uploadCv(file: CvFile, idempotencyKey: string): Promise<Schemas['CvMetadata']>;
+  me(signal: AbortSignal): Promise<Me>;
+  profile(userId: string, signal: AbortSignal): Promise<Profile>;
+  saveProfile(input: ProfileInput): Promise<Profile>;
+  uploadCv(file: CvFile, key: string): Promise<CvMetadata>;
   removeCv(cvId: string): Promise<void>;
-  ownCvLink(): Promise<Schemas['CvDownloadLink']>;
+  myCvLink(): Promise<Schemas['CvDownloadLink']>;
 };
 
-type Request = <T>(
-  template: keyof paths, parameters: Record<string, string>,
-  options?: Parameters<typeof requestApiJson<T>>[1],
-) => Promise<T>;
-
-export function createProfileApi(request: Request): ProfileApi {
+export function createProfileApi(request: MvpRequest): ProfileApi {
   return {
-    me: (signal) => request('/v1/me', {}, { signal }),
-    profile: (userId, signal) => request('/v1/profiles/{userId}', { userId }, { signal }),
-    saveProfile: (body) => request('/v1/me/profile', {}, { method: 'PUT', body }),
-    uploadCv: (file, idempotencyKey) => {
-      const multipart = new FormData();
-      // React Native FormData accepts a URI-backed part. Web uses the browser File.
-      multipart.append('file', file.file ?? ({
-        uri: file.uri, name: file.name, type: 'application/pdf',
-      } as unknown as Blob));
-      return request('/v1/me/cv', {}, { method: 'PUT', multipart, idempotencyKey });
+    me: (signal) => request('/v1/me', {}, { signal, operation: 'current-user' }),
+    profile: (userId, signal) => request('/v1/profiles/{userId}', { userId }, { signal, operation: 'profile' }),
+    saveProfile: (body) => request('/v1/me/profile', {}, { method: 'PUT', body, operation: 'profile' }),
+    uploadCv: (asset, idempotencyKey) => {
+      const body = new FormData();
+      if (asset.file) {
+        const pdf = asset.file.type === 'application/pdf' ? asset.file
+          : new Blob([asset.file], { type: 'application/pdf' });
+        body.append('file', pdf, asset.name);
+      } else {
+        // React Native represents a native file part with a URI, name and MIME type.
+        body.append('file', { uri: asset.uri, name: asset.name, type: 'application/pdf' } as unknown as Blob);
+      }
+      return request('/v1/me/cv', {}, { method: 'PUT', body, idempotencyKey, timeoutMs: 60_000, operation: 'profile' });
     },
-    removeCv: (cvId) => request('/v1/me/cv/{cvId}', { cvId }, { method: 'DELETE' }),
-    ownCvLink: () => request('/v1/me/cv/download-link', {}, { method: 'POST' }),
+    removeCv: (cvId) => request('/v1/me/cv/{cvId}', { cvId }, { method: 'DELETE', operation: 'profile' }),
+    myCvLink: () => request('/v1/me/cv/download-link', {}, { method: 'POST', operation: 'profile' }),
   };
 }

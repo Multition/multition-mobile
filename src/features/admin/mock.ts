@@ -4,6 +4,7 @@ import type { AdminApi, Review, ReviewInput } from './api';
 
 export function createAdminMock(
   competitions: Competition[], posts: RecruitmentPost[],
+  sourceKey: (url: string) => string,
   apply: (source: Review, input: ReviewInput, target?: Competition) => void,
   conflicts: (sourceId: string, target: Competition) => boolean,
 ) {
@@ -11,12 +12,12 @@ export function createAdminMock(
   function review(id: string): Review {
     const item = competitions.find((c) => c.id === id);
     if (!item) throw new ApiError(404, 'NOT_FOUND');
-    const post = posts.filter((p) => p.competition.id === id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    const post = posts.filter((p) => p.competition.id === id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))[0];
     return { ...item, mergedIntoCompetitionId: merged.get(id) ?? null,
       latestRecruitmentPost: post ? { id: post.id, team: post.team, role: post.role, competition: post.competition } : null };
   }
   const merged = new Map<string, string>();
-  const sourceKey = (url: string) => { const value = new URL(url); value.hash = ''; return value.href; };
   return (allowed: boolean): AdminApi => {
     const check = () => { if (!allowed) throw new ApiError(403, 'FORBIDDEN'); };
     return {
@@ -63,7 +64,9 @@ export function createAdminMock(
           reviewReason: input.action === 'REJECT' ? input.reason.trim() : null,
           mergedIntoCompetitionId: target?.id ?? null };
         apply(next, input, target);
-        Object.assign(competitions.find((c) => c.id === id)!, next);
+        Object.assign(competitions.find((c) => c.id === id)!, changes, {
+          verificationStatus: next.verificationStatus, reviewReason: next.reviewReason,
+        });
         if (target) merged.set(id, target.id);
         decisions.set(id, signature);
         return review(id);

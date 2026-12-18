@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Badge, formatDate, formatHours } from '@/features/discovery/ui';
+import { useAccount } from '@/features/profile/account';
 
 import type { Application } from './api';
 import { useApplicationsSource } from './source';
@@ -10,20 +11,24 @@ import {
   LoadState, Notice, Page, PageItems, Panel, palette, Row, Status, statuses,
 } from './ui';
 import {
-  useApplicationViewModel, useMyApplicationsViewModel, useMyProfileViewModel, useMyTeamsViewModel, usePostApplicationViewModel,
+  useApplicationViewModel, useMyApplicationsViewModel, useMyTeamsViewModel, usePostApplicationViewModel,
 } from './view-models';
 
-export function PersonalScreen({ myApplications, myTeams, editProfile, manageCv, privacy, signOut, admin }: {
+const demoRoleLabels = { applicant: 'Ứng viên', captain: 'Trưởng đội', admin: 'Quản trị viên' };
+
+export function PersonalScreen({
+  myApplications, myTeams, editProfile, manageCv, privacy, signOut, signingOut, signOutError, admin,
+}: {
   myApplications: () => void; myTeams: () => void; editProfile: () => void; manageCv: () => void;
-  privacy: () => void; admin: () => void; signOut?: () => void;
+  privacy: () => void; admin?: () => void; signOut?: () => void; signingOut: boolean; signOutError: string | null;
 }) {
-  const me = useMyProfileViewModel();
+  const account = useAccount();
   const { demo } = useApplicationsSource();
   const [armed, setArmed] = useState(false);
-  const profile = me.result.status === 'ready' ? me.result.data.profile : null;
+  const profile = account.me?.profile;
 
   return <Page title="Cá nhân">
-    {!profile && <LoadState query={me} empty="Chưa có hồ sơ." />}
+    {!profile && <LoadState query={account} empty="Chưa có hồ sơ." />}
     {profile && <Panel>
       <View style={styles.identity}>
         <Avatar user={{ displayName: profile.data.displayName, avatarUrl: profile.avatarUrl }} />
@@ -41,18 +46,20 @@ export function PersonalScreen({ myApplications, myTeams, editProfile, manageCv,
     <View>
       <Row menu icon="people" title="Đội & bài đăng của tôi" subtitle="Quản lý tuyển thành viên" onPress={myTeams} />
       <Row menu icon="document" title="Ứng tuyển của tôi" subtitle="Theo dõi phản hồi từ các đội" onPress={myApplications} />
-      <Row menu icon="document" title="Bằng chứng năng lực" onPress={editProfile} />
       <Row menu icon="document" title="CV của tôi" onPress={manageCv} />
-      {me.result.status === 'ready' && me.result.data.canModerateCompetitions &&
-        <Row menu title="Đề xuất cuộc thi" subtitle="Admin · Xác minh và xử lý" onPress={admin} />}
+      {admin && <Row menu icon="success" title="Duyệt cuộc thi" onPress={admin} />}
       <Row menu title="Quyền riêng tư" onPress={privacy} />
     </View>
-    {signOut && <Button label="Đăng xuất" tone="secondary" onPress={signOut} />}
+    {signOut && <Button label="Đăng xuất" tone="secondary" disabled={signingOut} onPress={signOut} />}
+    {signOut && signOutError && <Notice error>{signOutError}</Notice>}
     {demo && <Panel>
-      <Button label={demo.admin ? 'Tắt vai trò admin mẫu' : 'Đổi sang admin mẫu'} tone="secondary" onPress={() => demo.setAdmin(!demo.admin)} />
-      <Body>{`Dữ liệu mẫu · ${demo.admin ? 'Admin' : demo.captain ? 'Trưởng đội' : 'Ứng viên'}`}</Body>
-      <Button label={demo.captain ? 'Đổi sang ứng viên' : 'Đổi sang trưởng đội'} tone="secondary"
-        onPress={() => { demo.setAdmin(false); demo.setCaptain(!demo.captain); setArmed(false); }} />
+      <Body>{`Dữ liệu mẫu · ${demoRoleLabels[demo.role]}`}</Body>
+      {demo.role !== 'applicant' && <Button label="Đổi sang ứng viên" tone="secondary"
+        onPress={() => { demo.setRole('applicant'); setArmed(false); }} />}
+      {demo.role !== 'captain' && <Button label="Đổi sang trưởng đội" tone="secondary"
+        onPress={() => { demo.setRole('captain'); setArmed(false); }} />}
+      {demo.role !== 'admin' && <Button label="Đổi sang admin mẫu" tone="secondary"
+        onPress={() => { demo.setRole('admin'); setArmed(false); }} />}
       <Button label="Mô phỏng mất phản hồi thao tác ghi tiếp theo" tone="secondary"
         onPress={() => { demo.loseNextResponse(); setArmed(true); }} />
       {armed && <Body>Đã yêu cầu mô phỏng cho một lần ghi dữ liệu.</Body>}
