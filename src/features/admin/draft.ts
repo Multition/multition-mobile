@@ -1,5 +1,7 @@
+import { deadlineLabel, parseVietnamDeadline } from '@/lib/vietnam-date';
+
 import { isEvidenceUrl } from '../profile/form';
-import { deadlineLabel, integer, parseVietnamDeadline } from '../recruitment/form';
+import { integer } from '../recruitment/form';
 
 import type { CompetitionCorrections, Review } from './api';
 

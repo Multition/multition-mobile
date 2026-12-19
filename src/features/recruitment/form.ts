@@ -1,4 +1,5 @@
 import type { EditPostInput, ManagedPost, PublishPostInput } from '@/features/applications/api';
+import { deadlineLabel, parseVietnamDeadline } from '@/lib/vietnam-date';
 import type { components } from '@/types/generated/mvp-v1';
 
 type Schemas = components['schemas'];
@@ -10,6 +11,9 @@ export type PostFields = {
   mode: PostInput['commitment']['mode']; minHours: string; maxHours: string; deadline: string;
 };
 
+export type FieldErrors = Partial<Record<Exclude<keyof PostFields, 'mode' | 'minHours' | 'maxHours'> |
+  'hours' | 'team' | 'teamName' | 'teamSize' | 'competition' | 'proposalTitle' | 'organizerName' | 'officialUrl', string>>;
+
 export const blankPost: PostFields = {
   role: '', slots: '1', description: '', skills: '', goal: '', mode: 'ONLINE',
   minHours: '', maxHours: '', deadline: '',
@@ -19,23 +23,6 @@ export function integer(value: string) {
   if (!/^\d+$/.test(value.trim())) return NaN;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) ? parsed : NaN;
-}
-
-export function parseVietnamDeadline(value: string) {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
-  if (!match) return;
-  const [, day, month, year] = match;
-  // Multition's recruitment date ends at 23:59:59 in Vietnam.
-  const iso = `${year}-${month}-${day}`;
-  const date = new Date(`${iso}T16:59:59.999Z`);
-  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== iso) return;
-  return date.toISOString();
-}
-
-export function deadlineLabel(value: string) {
-  const vietnam = new Date(Date.parse(value) + 7 * 60 * 60 * 1000);
-  const [year, month, day] = vietnam.toISOString().slice(0, 10).split('-');
-  return `${day}/${month}/${year}`;
 }
 
 export function existingFields(post: ManagedPost): PostFields {
@@ -51,8 +38,8 @@ function validText(value: string, max: number) {
   return value.length > 0 && Array.from(value).length <= max;
 }
 
-export function parsePost(fields: PostFields, available: number, original?: ManagedPost, locked = false):
-  { post: PostInput } | { error: string } {
+export function parsePost(fields: PostFields, available: number | undefined, original?: ManagedPost, locked = false):
+  { post: PostInput } | { errors: FieldErrors } {
   const role = locked && original ? original.role : fields.role.trim();
   const slotsTotal = locked && original ? original.slotsTotal : integer(fields.slots);
   const description = fields.description.trim();
@@ -64,40 +51,45 @@ export function parsePost(fields: PostFields, available: number, original?: Mana
   const closesAt = original && fields.deadline.trim() === deadlineLabel(original.closesAt)
     ? original.closesAt : parseVietnamDeadline(fields.deadline);
 
-  if (!validText(role, 80)) return { error: 'Nhập vai trò tuyển (tối đa 80 ký tự).' };
-  if (!(slotsTotal >= 1)) return { error: 'Nhập số suất là số nguyên dương.' };
-  if (slotsTotal !== original?.slotsTotal && slotsTotal > available) {
-    return { error: `Đội có thể dành tối đa ${Math.max(0, available)} suất cho bài này.` };
+  const errors: FieldErrors = {};
+  if (!validText(role, 80)) errors.role = 'Nhập vai trò tuyển, tối đa 80 ký tự.';
+  if (!(slotsTotal >= 1)) errors.slots = 'Chọn ít nhất một suất.';
+  else if (available !== undefined && slotsTotal !== original?.slotsTotal && slotsTotal > available) {
+    errors.slots = available > 0 ? `Chọn tối đa ${available} suất.` : 'Đội đã dùng hết số suất có thể tuyển.';
   }
-  if (!validText(description, 3000)) return { error: 'Nhập mô tả công việc (tối đa 3.000 ký tự).' };
+  if (!validText(description, 3000)) errors.description = 'Nhập mô tả công việc, tối đa 3.000 ký tự.';
   if (requiredSkills.length > 12 || requiredSkills.some((skill) => !validText(skill, 48))) {
-    return { error: 'Nhập tối đa 12 kỹ năng, mỗi kỹ năng tối đa 48 ký tự.' };
+    errors.skills = 'Nhập tối đa 12 kỹ năng, mỗi kỹ năng tối đa 48 ký tự.';
   }
-  if (goal && !validText(goal, 300)) return { error: 'Mục tiêu tối đa 300 ký tự.' };
+  if (goal && !validText(goal, 300)) errors.goal = 'Mục tiêu tối đa 300 ký tự.';
   if (!(minHoursPerWeek >= 0 && maxHoursPerWeek >= minHoursPerWeek && maxHoursPerWeek <= 168)) {
-    return { error: 'Nhập khoảng giờ mỗi tuần từ 0 đến 168, số giờ tối đa phải từ mức tối thiểu trở lên.' };
+    errors.hours = 'Nhập đủ hai mốc từ 0 đến 168 giờ. Mức tối đa phải bằng hoặc lớn hơn mức tối thiểu.';
   }
   if (!closesAt || (closesAt !== original?.closesAt && Date.parse(closesAt) <= Date.now())) {
-    return { error: 'Nhập hạn tuyển trong tương lai theo định dạng DD/MM/YYYY.' };
+    return { errors: { ...errors, deadline: 'Chọn hạn nhận đơn từ hôm nay trở đi.' } };
   }
+  if (Object.keys(errors).length) return { errors };
 
   return { post: { role, slotsTotal, description, requiredSkills, goal, closesAt,
     commitment: { mode: fields.mode, minHoursPerWeek, maxHoursPerWeek } } };
 }
 
-export function parseProposal(proposal: Proposal): Proposal | undefined {
+export function parseProposal(proposal: Proposal): { proposal: Proposal } | { errors: FieldErrors } {
   const title = proposal.title.trim();
   const organizerName = proposal.organizerName.trim();
   const officialUrl = proposal.officialUrl.trim();
-  if (!validText(title, 160) || !validText(organizerName, 160) || !validText(officialUrl, 2048) ||
-    !officialUrl.startsWith('https://')) return;
+  const errors: FieldErrors = {};
+  if (!validText(title, 160)) errors.proposalTitle = 'Nhập tên cuộc thi, tối đa 160 ký tự.';
+  if (!validText(organizerName, 160)) errors.organizerName = 'Nhập ban tổ chức, tối đa 160 ký tự.';
+  let url: URL | undefined;
   try {
-    const url = new URL(officialUrl);
-    if (!url.hostname || url.username || url.password || !validText(url.href, 2048)) return;
-    return { ...proposal, title, organizerName, officialUrl: url.href };
-  } catch {
-    return;
+    url = new URL(officialUrl);
+  } catch { /* Shown next to the source field. */ }
+  if (!officialUrl.startsWith('https://') || !validText(officialUrl, 2048) || !url?.hostname ||
+    url.username || url.password || !validText(url.href, 2048)) {
+    return { errors: { ...errors, officialUrl: 'Nhập link HTTPS từ nguồn chính thức của cuộc thi.' } };
   }
+  return Object.keys(errors).length ? { errors } : { proposal: { ...proposal, title, organizerName, officialUrl: url.href } };
 }
 
 export function postChanges(post: PostInput, original: ManagedPost, locked: boolean): EditPostInput {

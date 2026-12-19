@@ -11,6 +11,7 @@ export const colors = {
   ink: '#14283D',
   muted: '#52636C',
   teal: '#087E78',
+  tealDark: '#065E59',
   mint: '#E7F4F1',
   surface: '#F2F5F0',
   border: '#D7E1DB',
@@ -29,7 +30,7 @@ export const categoryLabels: Record<Category, string> = {
   OTHER: 'Khác',
 };
 
-export const modes = { ONLINE: 'Online', IN_PERSON: 'Trực tiếp', HYBRID: 'Kết hợp' } as const;
+export const modes = { ONLINE: 'Trực tuyến', IN_PERSON: 'Trực tiếp', HYBRID: 'Kết hợp' } as const;
 
 const symbols = {
   home: {
@@ -67,6 +68,11 @@ const symbols = {
     android: 'chat_bubble_outline',
     web: 'chat_bubble_outline',
   },
+  calendar: {
+    ios: 'calendar',
+    android: 'event',
+    web: 'event',
+  },
   notifications: {
     ios: 'bell',
     android: 'notifications_none',
@@ -87,6 +93,8 @@ const symbols = {
     android: 'arrow_forward',
     web: 'arrow_forward',
   },
+  check: { ios: 'checkmark', android: 'check', web: 'check' },
+  send: { ios: 'arrow.up', android: 'arrow_upward', web: 'arrow_upward' },
   chevron: {
     ios: 'chevron.right',
     android: 'chevron_right',
@@ -318,11 +326,12 @@ export function errorMessage(error: unknown) {
   return 'Kiểm tra kết nối mạng rồi thử lại.';
 }
 
-export function QueryState({ status, error, empty, emptyIcon = 'search', retry }: {
+export function QueryState({ status, error, empty, emptyIcon = 'search', emptyAction, retry }: {
   status: 'loading' | 'error' | 'ready';
   error?: unknown;
   empty: string;
   emptyIcon?: keyof typeof symbols;
+  emptyAction?: { label: string; onPress: () => void };
   retry: () => void;
 }) {
   if (status === 'loading') {
@@ -344,6 +353,7 @@ export function QueryState({ status, error, empty, emptyIcon = 'search', retry }
           <ActionButton label="Thử lại" onPress={retry} />
         </>
       )}
+      {status === 'ready' && emptyAction && <ActionButton {...emptyAction} />}
     </View>
   );
 }
@@ -490,6 +500,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 10,
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     color: colors.teal,
     fontSize: 13,
     lineHeight: 17,
@@ -530,7 +541,8 @@ const styles = StyleSheet.create({
   },
   action: {
     alignSelf: 'center',
-    minHeight: 44,
+    minHeight: 48,
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

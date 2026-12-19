@@ -3,7 +3,8 @@ import type { PropsWithChildren, ReactNode } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Body, Button, Heading, Label, Page, Panel } from '@/features/applications/ui';
+import { Button } from '@/features/applications/ui';
+import { useAccount } from '@/features/profile/account';
 
 import type { Competition, RecruitmentPost, RecruitmentPostDetail } from './api';
 import {
@@ -15,20 +16,22 @@ function DetailFrame({ title, goBack, children }: PropsWithChildren<{ title: str
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <View style={styles.navigation}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={goBack} style={styles.back}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={goBack}
+          style={({ pressed }) => [styles.back, pressed && styles.navigationPressed]}>
           <Icon name="back" size={19} />
         </Pressable>
-        <Text style={styles.navigationTitle} numberOfLines={1}>{title}</Text>
+        <Text accessibilityRole="header" style={styles.navigationTitle} numberOfLines={2}>{title}</Text>
       </View>
       {children}
     </SafeAreaView>
   );
 }
 
-export function CompetitionScreen({ id, goBack, openPost }: {
+export function CompetitionScreen({ id, goBack, openPost, publish }: {
   id?: string;
   goBack: () => void;
   openPost: (id: string) => void;
+  publish: (competitionId: string) => void;
 }) {
   const { competition, posts, openOfficialSource, linkError } = useCompetitionViewModel(id);
   const result = competition.result;
@@ -82,10 +85,14 @@ export function CompetitionScreen({ id, goBack, openPost }: {
             <Text accessibilityRole="header" style={styles.heading}>Các đội thi đang tuyển</Text>
           </View>
         }
-        ListEmptyComponent={<QueryState status={posts.result.status}
-          error={posts.result.status === 'error' ? posts.result.error : undefined}
-          retry={posts.retry} empty="Cuộc thi này chưa có đội đang tuyển." emptyIcon="people"
-        />}
+        ListEmptyComponent={<View style={styles.section}>
+          <QueryState status={posts.result.status}
+            error={posts.result.status === 'error' ? posts.result.error : undefined}
+            retry={posts.retry} empty="Cuộc thi này chưa có đội đang tuyển." emptyIcon="people"
+          />
+          {posts.result.status === 'ready' && !posts.hasMore && (item.maxTeamSize ?? Infinity) >= 2 &&
+            <Button label="Đăng tuyển cho cuộc thi này" tone="secondary" onPress={() => publish(item.id)} />}
+        </View>}
         ListFooterComponent={<MoreResults {...posts} />}
       />
     </DetailFrame>
@@ -155,7 +162,7 @@ const postStatuses: Record<RecruitmentPostDetail['status'], string> = {
 };
 
 const verificationLabels = {
-  PENDING_VERIFICATION: 'Chưa xác minh',
+  PENDING_VERIFICATION: 'Cuộc thi chưa xác minh',
   REJECTED: 'Đề xuất đã bị từ chối',
   MERGED: 'Cuộc thi đã được gộp',
 } as const;
@@ -163,11 +170,12 @@ const verificationLabels = {
 export function RecruitmentScreen({ id, goBack, apply, applicationActions, requestChat }: {
   id?: string;
   goBack: () => void;
-  apply: (postId: string, draft?: boolean) => void;
+  apply: (postId: string) => void;
   requestChat: (recipientId: string, postId: string) => void;
   applicationActions: (applicationId: string, verificationPending: boolean) => ReactNode;
 }) {
   const { result, retry } = useRecruitmentViewModel(id);
+  const { me } = useAccount();
 
   if (result.status !== 'ready') {
     return (
@@ -185,35 +193,10 @@ export function RecruitmentScreen({ id, goBack, apply, applicationActions, reque
   const canApply = post.status === 'OPEN' && !applyBlockedReason;
   const verificationPending = verification === 'PENDING_VERIFICATION';
   const footer = applicationId ? applicationActions(applicationId, verificationPending)
-    : <Button label={canApply ? 'Ứng tuyển' : applyBlockedReason === 'ALREADY_IN_TEAM'
-      ? 'Bạn đã có đội trong cuộc thi này' : 'Bài tuyển đã dừng nhận đơn'} disabled={!canApply}
-      onPress={() => apply(post.id, verificationPending)} />;
-
-  const chatAction = <Button label="Yêu cầu trò chuyện"
-    tone="secondary" onPress={() => requestChat(post.captain.id, post.id)} />;
+    : canApply ? <Button label="Ứng tuyển" onPress={() => apply(post.id)} />
+      : <Text style={styles.footerMessage}>{applyBlockedReason === 'ALREADY_IN_TEAM'
+        ? 'Bạn đã có đội trong cuộc thi này.' : 'Bài tuyển đã dừng nhận đơn.'}</Text>;
   const deadline = formatDate(post.closesAt);
-
-  if (verificationPending) {
-    return <Page title="Bài tuyển" back={goBack} footer={footer}>
-      <Panel>
-        <Heading>{post.team.name} tuyển {post.role}</Heading>
-        <Body>{post.competition.title}</Body>
-        <Badge tone="warning">Cuộc thi chưa xác minh</Badge>
-        <Body>{`Hạn nhận đơn · ${deadline}`}</Body>
-      </Panel>
-      <Panel>
-        <Label>{`${post.slotsRemaining} vị trí · ${post.role}`}</Label>
-        {!!post.requiredSkills.length && <Body>{post.requiredSkills.join(' · ')}</Body>}
-        <Body>{`${modes[post.commitment.mode]} · ${formatHours(post.commitment)}/tuần`}</Body>
-      </Panel>
-      <Panel>
-        <Label>Mục tiêu của đội</Label>
-        <Body>{post.goal || post.description}</Body>
-        {post.goal && post.description !== post.goal && <Body>{post.description}</Body>}
-      </Panel>
-      {chatAction}
-    </Page>;
-  }
 
   return (
     <DetailFrame title={`Đội ${post.team.name}`} goBack={goBack}>
@@ -227,8 +210,8 @@ export function RecruitmentScreen({ id, goBack, apply, applicationActions, reque
           </Badge>
           {verification !== 'VERIFIED' && <Badge tone="warning">{verificationLabels[verification]}</Badge>}
         </View>
-        <Text accessibilityRole="header" style={styles.title}>{post.team.name} tìm {post.role}</Text>
-        <Text style={styles.competitionLink}>{post.competition.title}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{post.team.name} tuyển {post.role}</Text>
+        <Text style={styles.body}>{post.competition.title}</Text>
         <Text style={styles.cardMeta}><Text style={styles.strong}>Hạn nhận đơn </Text>{deadline}</Text>
         {post.competition.reviewReason && <Text style={styles.body}>{post.competition.reviewReason}</Text>}
         <View style={styles.metrics}>
@@ -236,7 +219,7 @@ export function RecruitmentScreen({ id, goBack, apply, applicationActions, reque
           <Metric value={formatHours(post.commitment)} label="Mỗi tuần" />
           <Metric value={modes[post.commitment.mode]} label="Hình thức" />
         </View>
-        <Text accessibilityRole="header" style={styles.heading}>Mảnh ghép đội đang tìm</Text>
+        <Text accessibilityRole="header" style={styles.heading}>Mô tả vị trí</Text>
         {!!post.requiredSkills.length && (
           <View style={styles.badges}>
             {post.requiredSkills.map((skill, index) => <Badge key={`${skill}-${index}`}>{skill}</Badge>)}
@@ -252,13 +235,9 @@ export function RecruitmentScreen({ id, goBack, apply, applicationActions, reque
               <Text style={styles.cardMeta}>Trưởng đội</Text>
             </View>
           </View>
-          <View style={styles.badges}>
-            {!!post.requiredSkills[0] && <Badge>{post.requiredSkills[0]}</Badge>}
-            <Badge tone="neutral">{formatHours(post.commitment)}/tuần</Badge>
-          </View>
+          {me?.userId !== post.captain.id && <Button label="Yêu cầu trò chuyện"
+            tone="secondary" onPress={() => requestChat(post.captain.id, post.id)} />}
         </View>
-        {chatAction}
-        {canApply && <Button label="Thêm lời nhắn hoặc CV" tone="plain" onPress={() => apply(post.id, true)} />}
       </ScrollView>
       <View style={styles.recruitmentFooter}>{footer}</View>
     </DetailFrame>
@@ -291,7 +270,9 @@ const styles = StyleSheet.create({
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 14,
   },
+  navigationPressed: { backgroundColor: colors.mint },
   navigationTitle: {
     flex: 1,
     fontSize: 17,
@@ -407,17 +388,14 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontWeight: '700',
   },
-  competitionLink: {
-    color: colors.teal,
-    fontSize: 14,
-    lineHeight: 19,
-  },
   metrics: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   metric: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 90,
     gap: 5,
     backgroundColor: colors.mint,
     borderRadius: 12,
@@ -434,6 +412,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
   },
+  footerMessage: { color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: 'center', padding: 8 },
   badges: {
     flexDirection: 'row',
     flexWrap: 'wrap',

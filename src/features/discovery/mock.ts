@@ -162,8 +162,10 @@ function matches(term: string, ...values: string[]) {
   return !term || values.some((value) => normalize(value).includes(term));
 }
 
-function deadline({ registrationDeadlineAt }: Competition) {
-  return registrationDeadlineAt ? Date.parse(registrationDeadlineAt) : Number.MAX_SAFE_INTEGER;
+function competitionOrder({ registrationDeadlineAt }: Competition, asOf: number) {
+  if (!registrationDeadlineAt) return { priority: 1, deadline: 0 };
+  const deadline = Date.parse(registrationDeadlineAt);
+  return { priority: deadline > asOf ? 0 : 2, deadline };
 }
 
 function validId(id: string) {
@@ -216,12 +218,17 @@ export function createMockDiscoveryApi(
       await waitForMock(signal);
       const term = searchTerm(q, limit);
       const scope = JSON.stringify(['competitions', q.trim(), category ?? null, featured, limit]);
+      const asOf = Date.now();
       const items = competitions
         .filter((item) => item.verificationStatus === 'VERIFIED' &&
           (!category || item.category === category) &&
           (!featured || item.featured) &&
           matches(term, item.title, item.organizerName))
-        .sort((a, b) => deadline(a) - deadline(b) || a.id.localeCompare(b.id));
+        .sort((a, b) => {
+          const first = competitionOrder(a, asOf);
+          const second = competitionOrder(b, asOf);
+          return first.priority - second.priority || first.deadline - second.deadline || a.id.localeCompare(b.id);
+        });
       const result = page(items, scope, cursor, limit);
       return { ...result, items: result.items.map(summary) };
     },

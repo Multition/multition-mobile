@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { DateField } from '@/components/date-field';
 import { FormChoice } from '@/components/form-choice';
 import { FormField } from '@/components/form-field';
-import { Body, Button, Label, Notice, Page } from '@/features/applications/ui';
+import { Body, Button, Heading, Label, Notice, Page } from '@/features/applications/ui';
 import { categoryLabels, modes } from '@/features/discovery/ui';
 
 import type { Review, ReviewInput } from './api';
@@ -47,31 +48,33 @@ export function CompetitionEditor({ record, pending, submit, back, failure, open
 
   return <Page title={verifying ? 'Xác minh cuộc thi' : 'Chỉnh sửa cuộc thi'}
     back={pending ? undefined : back} footer={footer} keyboard white>
+    <Heading>Thông tin cơ bản</Heading>
     <FormField label="Tên cuộc thi" value={draft.title} editable={!pending} maxLength={160}
       onChangeText={(value) => change('title', value)} />
     <FormField label="Đơn vị tổ chức" value={draft.organizerName} editable={!pending} maxLength={160}
       onChangeText={(value) => change('organizerName', value)} />
-    <FormField label="Nguồn chính thức" value={draft.officialUrl} editable={!pending} maxLength={2048}
+    <FormField label="Link nguồn chính thức" value={draft.officialUrl} editable={!pending} maxLength={2048} placeholder="https://…"
       inputMode="url" autoCapitalize="none" autoCorrect={false} onChangeText={(value) => change('officialUrl', value)} />
     <Label>Lĩnh vực</Label>
-    <View style={styles.choices}>
-      {Object.entries(categoryLabels).map(([key, label]) => <FormChoice key={key} label={label} disabled={pending}
+    <View style={styles.choices} accessibilityRole="radiogroup">
+      {Object.entries(categoryLabels).map(([key, label]) => <FormChoice key={key} label={label} role="radio" disabled={pending}
         selected={draft.category === key} onPress={() => change('category', key as ReviewDraft['category'])} />)}
     </View>
     <FormField label="Mô tả cuộc thi" value={draft.description} editable={!pending} maxLength={3000} multiline
       onChangeText={(value) => change('description', value)} />
-    <FormField label="Liên kết ảnh bìa" value={draft.coverImageUrl} editable={!pending} maxLength={2048}
+    <FormField label="Link ảnh bìa (tùy chọn)" value={draft.coverImageUrl} editable={!pending} maxLength={2048}
       inputMode="url" autoCapitalize="none" autoCorrect={false} onChangeText={(value) => change('coverImageUrl', value)} />
     <FormField label="Địa điểm" value={draft.locationLabel} editable={!pending} maxLength={120}
       onChangeText={(value) => change('locationLabel', value)} />
+    <Heading>Điều kiện đăng ký</Heading>
     <Label>Hình thức</Label>
-    <View style={styles.choices}>
-      {Object.entries(modes).map(([key, label]) => <FormChoice key={key} label={label} disabled={pending}
+    <View style={styles.choices} accessibilityRole="radiogroup">
+      {Object.entries(modes).map(([key, label]) => <FormChoice key={key} label={label} role="radio" disabled={pending}
         selected={draft.mode === key} onPress={() => change('mode', key as ReviewDraft['mode'])} />)}
-      <FormChoice label="Chưa xác định" disabled={pending} selected={draft.mode === null} onPress={() => change('mode', null)} />
+      <FormChoice label="Chưa xác định" role="radio" disabled={pending} selected={draft.mode === null} onPress={() => change('mode', null)} />
     </View>
-    <FormField label="Hạn đăng ký" placeholder="DD/MM/YYYY" value={draft.registrationDeadlineAt} editable={!pending}
-      maxLength={10} onChangeText={(value) => change('registrationDeadlineAt', value)} />
+    <DateField label="Hạn đăng ký" value={draft.registrationDeadlineAt} disabled={pending} optional
+      onChange={(value) => change('registrationDeadlineAt', value)} />
     <View style={styles.columns}>
       <View style={styles.column}>
         <FormField label="Quy mô tối thiểu" value={draft.minTeamSize} editable={!pending} inputMode="numeric"

@@ -1,7 +1,7 @@
 import { useFonts } from 'expo-font';
 import { Image } from 'expo-image';
 import { Redirect } from 'expo-router';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/features/auth/auth-provider';
@@ -29,27 +29,31 @@ export default function IndexRoute() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.signIn}>
+    <SafeAreaView style={styles.welcome}>
+      <ScrollView contentContainerStyle={styles.welcomeContent}>
         <View style={styles.brand}>
-          <Image aria-hidden source={require('@/assets/images/multition-logo.png')} contentFit="contain" style={styles.logo} />
+          <View style={styles.logoTile}>
+            <Image aria-hidden source={require('@/assets/images/multition-logo.png')} contentFit="contain" style={styles.logo} />
+          </View>
           <Text accessibilityRole="header" style={styles.title}>Multition</Text>
           <Text style={styles.message}>Tìm đồng đội cho cuộc thi bạn muốn tham gia.</Text>
         </View>
-        {isRestoring ? (
-          <ActivityIndicator accessibilityLabel="Đang xử lý đăng nhập" color={colors.teal} />
-        ) : unavailableReason ? (
-          <Text style={styles.message}>{unavailableReason}</Text>
-        ) : (
-          <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} disabled={busy}
-            onPress={() => void signIn()} style={({ pressed }) => [styles.button, (pressed || busy) && styles.pressed]}>
-            <Image aria-hidden source={require('@/assets/images/google-g.png')} contentFit="contain" style={styles.googleLogo} />
-            <Text style={[styles.buttonLabel, googleFontLoaded && styles.googleFont]}>Tiếp tục với Google</Text>
-          </Pressable>
-        )}
-        {busy && !isRestoring && <Text accessibilityLiveRegion="polite" style={styles.message}>Đang đăng nhập…</Text>}
-        {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-      </View>
+        <View style={styles.signIn}>
+          {isRestoring ? (
+            <ActivityIndicator accessibilityLabel="Đang xử lý đăng nhập" color={colors.teal} />
+          ) : unavailableReason ? (
+            <Text style={styles.message}>{unavailableReason}</Text>
+          ) : (
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} disabled={busy}
+              onPress={() => void signIn()} style={({ pressed }) => [styles.button, (pressed || busy) && styles.pressed]}>
+              <Image aria-hidden source={require('@/assets/images/google-g.png')} contentFit="contain" style={styles.googleLogo} />
+              <Text style={[styles.buttonLabel, googleFontLoaded && styles.googleFont]}>Tiếp tục với Google</Text>
+            </Pressable>
+          )}
+          {busy && !isRestoring && <Text accessibilityLiveRegion="polite" style={styles.message}>Đang đăng nhập…</Text>}
+          {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -63,13 +67,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
-  signIn: { alignItems: 'center', width: '100%', maxWidth: 360, gap: 24 },
-  brand: { alignItems: 'center', gap: 8 },
-  logo: { width: 80, height: 80, marginBottom: 6 },
+  welcome: { flex: 1, backgroundColor: colors.paper },
+  welcomeContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 32 },
+  signIn: { alignItems: 'center', width: '100%', maxWidth: 340, gap: 12 },
+  brand: { alignItems: 'center', width: '100%', maxWidth: 340, gap: 12 },
+  logoTile: { width: 112, height: 112, borderRadius: 30, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.mint },
+  logo: { width: 80, height: 80 },
   title: {
     color: colors.ink,
     fontSize: 30,
     fontWeight: '800',
+    textAlign: 'center',
   },
   message: { color: colors.muted, fontSize: 15, lineHeight: 22, textAlign: 'center' },
   button: {
@@ -81,6 +89,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 24,
     minHeight: 48,
+    width: '100%',
     paddingHorizontal: Platform.OS === 'ios' ? 16 : 12,
     paddingVertical: 10,
     gap: Platform.OS === 'ios' ? 12 : 10,
@@ -88,6 +97,6 @@ const styles = StyleSheet.create({
   buttonLabel: { color: '#1F1F1F', fontSize: 14, lineHeight: 20, fontWeight: '500', flexShrink: 1 },
   googleFont: { fontFamily: 'GoogleSansMedium', fontWeight: 'normal' },
   googleLogo: { width: 20, height: 20 },
-  pressed: { opacity: 0.65 },
+  pressed: { backgroundColor: colors.surface },
   error: { color: '#A42929', textAlign: 'center' },
 });

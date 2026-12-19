@@ -1,3 +1,4 @@
+import { uuid } from 'expo-modules-core';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { PostApplicationActions } from '@/features/applications/activity-screens';
@@ -35,7 +36,10 @@ export function CompetitionRoute({ tab }: { tab: DiscoveryTab }) {
   const id = typeof competitionId === 'string' ? competitionId : undefined;
 
   const router = useRouter();
-  return <CompetitionScreen id={id} goBack={fromNotifications === '1' ? () => router.dismissTo('/notifications') : goBack} openPost={openPost} />;
+  return <CompetitionScreen id={id} goBack={fromNotifications === '1' ? () => router.dismissTo('/notifications') : goBack}
+    openPost={openPost} publish={(competitionId) => router.navigate({
+      pathname: '/publish', params: { competitionId, teamId: '', intent: uuid.v4() },
+    })} />;
 }
 
 export function RecruitmentRoute({ tab }: { tab: DiscoveryTab }) {
@@ -46,7 +50,7 @@ export function RecruitmentRoute({ tab }: { tab: DiscoveryTab }) {
 
   return <RecruitmentScreen id={id} goBack={fromNotifications === '1' ? () => router.dismissTo('/notifications') : goBack}
     requestChat={(recipientId, postId) => router.push({ pathname: '/messaging/opening', params: { recipientId, postId } })}
-    apply={(postId, draft) => router.push({ pathname: `/${tab}/apply`, params: { postId, draft: draft ? '1' : undefined } })}
+    apply={(postId) => router.push({ pathname: `/${tab}/apply`, params: { postId } })}
     applicationActions={(applicationId, verificationPending) => <PostApplicationActions key={applicationId}
       applicationId={applicationId} openApplication={(id) => router.navigate({
         pathname: verificationPending ? '/activity/tracked-application' : '/activity/application', params: { id },

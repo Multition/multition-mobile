@@ -1,8 +1,8 @@
 import { openBrowserAsync } from 'expo-web-browser';
-import type { ComponentProps } from 'react';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { FieldError, FormField as Field } from '@/components/form-field';
 import { Avatar, Body, Button, ConfirmSheet, Dialog, Heading, Label, LoadState, Notice, Page, Panel, Row, palette } from '@/features/applications/ui';
 import { Badge, colors } from '@/features/discovery/ui';
 
@@ -19,31 +19,27 @@ export function InterestsScreen({ initial, onboarding, standalone, back, submit,
   error?: string | null; disabled?: boolean;
 }) {
   const [chosen, setChosen] = useState(initial);
+  const { width, fontScale } = useWindowDimensions();
+  const singleColumn = width < 340 || fontScale >= 1.4;
   return <Page white standalone={standalone} title="Lĩnh vực quan tâm" back={disabled ? undefined : back}
     headerAction={<Button label={onboarding ? 'Bỏ qua' : 'Hủy'} tone="plain"
       disabled={disabled} onPress={onboarding ? () => submit([]) : back ?? (() => undefined)} />}
     footer={<Button label={onboarding ? 'Tiếp tục' : 'Lưu thay đổi'} disabled={disabled} onPress={() => submit(chosen)} />}>
-    <Text accessibilityRole="header" style={styles.display}>Bạn quan tâm gì?</Text>
-    <Body>Chọn các lĩnh vực bạn muốn thêm vào hồ sơ.</Body>
+    <Body>Bạn có thể chọn nhiều lĩnh vực.</Body>
     <View style={styles.grid}>{interestChoices.map(([category, label, icon]) => {
       const selected = chosen.includes(category);
       return <Pressable key={category} accessibilityRole="checkbox" accessibilityLabel={label}
-        accessibilityState={{ checked: selected, disabled }} disabled={disabled} style={[styles.interest, selected && styles.selected]}
+        accessibilityState={{ checked: selected, disabled }} disabled={disabled}
+        style={({ pressed }) => [styles.interest, singleColumn && styles.interestFull, selected && styles.selected,
+          pressed && styles.interestPressed]}
         onPress={() => setChosen((list) => selected ? list.filter((item) => item !== category) : [...list, category])}>
-        <Text style={styles.categoryIcon}>{icon}</Text>
+        <Text aria-hidden style={styles.categoryIcon}>{icon}</Text>
         <Text style={[styles.categoryTitle, selected && styles.selectedLabel]}>{label}</Text>
         {selected && <Text aria-hidden style={styles.check}>✓</Text>}
       </Pressable>;
     })}</View>
     {error && <Notice error>{error}</Notice>}
   </Page>;
-}
-
-function Field({ label, ...props }: ComponentProps<typeof TextInput> & { label: string }) {
-  return <View style={styles.field}>
-    <Text style={styles.fieldLabel}>{label}</Text>
-    <TextInput accessibilityLabel={label} placeholderTextColor={colors.muted} style={[styles.input, props.multiline && styles.multiline]} {...props} />
-  </View>;
 }
 
 function Choices<T extends string>({ options, value, change, disabled }: {
@@ -64,44 +60,47 @@ export function ProfileFormScreen({ vm, onboarding, avatarUrl, back, save, inter
   return <Page white keyboard standalone={onboarding} title={onboarding ? 'Thiết lập hồ sơ' : 'Chỉnh sửa hồ sơ'}
     back={vm.pending ? undefined : back}
     footer={<View style={styles.actions}>
-      {vm.validation && <Notice error>{vm.validation}</Notice>}
+      {!onboarding && vm.validation && <FieldError message="Kiểm tra các ô được đánh dấu trong biểu mẫu." />}
       {vm.failure && <Notice error>{profileError(vm.failure.cause)}</Notice>}
-      <Button disabled={vm.pending} label={vm.pending ? 'Đang lưu…' : onboarding ? 'Lưu hồ sơ' : 'Lưu thay đổi'}
+      <Button disabled={vm.pending} label={vm.pending ? 'Đang lưu…' : onboarding ? 'Lưu và vào ứng dụng' : 'Lưu thay đổi'}
         onPress={save} />
     </View>}>
     {onboarding ? <Heading>Thông tin cơ bản</Heading>
       : <Avatar user={{ displayName: vm.data.displayName || 'Multition', avatarUrl }} />}
     <Field label={onboarding ? 'Họ và tên' : 'Tên hiển thị'} value={vm.data.displayName}
-      onChangeText={(value) => vm.update('displayName', value)} maxLength={80} editable={!vm.pending} />
+      error={vm.validation?.displayName} onChangeText={(value) => vm.update('displayName', value)} maxLength={80} editable={!vm.pending} />
     <Field label={onboarding ? 'Trường học (tùy chọn)' : 'Trường học'} value={vm.data.school ?? ''}
       onChangeText={(value) => vm.update('school', value)} maxLength={120} editable={!vm.pending} />
-    {onboarding && <Heading>Năng lực (tùy chọn)</Heading>}
-    <Field label="Vai trò mong muốn" value={vm.data.desiredRole ?? ''}
-      onChangeText={(value) => vm.update('desiredRole', value)} maxLength={80} editable={!vm.pending} />
-    <Field label="Kỹ năng" placeholder="Phân cách bằng dấu phẩy" value={vm.skillsText}
-      maxLength={600} onChangeText={vm.setSkillsText} editable={!vm.pending} />
-    {vm.skills.length > 0 && <View style={styles.grid}>{vm.skills.slice(0, 12).map((skill) => <Badge key={skill}>{skill}</Badge>)}</View>}
-    <Field label="Mục tiêu" value={vm.data.goal ?? ''} onChangeText={(value) => vm.update('goal', value)}
-      maxLength={300} editable={!vm.pending} />
-    <Label>Lịch rảnh</Label>
-    <Choices options={Object.entries(participationLabels) as [typeof vm.mode, string][]}
-      value={vm.mode} change={vm.setMode} disabled={vm.pending} />
-    <View style={styles.hours}>
-      <View style={styles.half}><Field label="Giờ/tuần tối thiểu" value={vm.minHours} keyboardType="number-pad"
-        onChangeText={vm.setMinHours} maxLength={3} editable={!vm.pending} /></View>
-      <View style={styles.half}><Field label="Giờ/tuần tối đa" value={vm.maxHours} keyboardType="number-pad"
-        onChangeText={vm.setMaxHours} maxLength={3} editable={!vm.pending} /></View>
-    </View>
-    <Field label="Giới thiệu" value={vm.data.bio ?? ''} onChangeText={(value) => vm.update('bio', value)}
-      maxLength={500} editable={!vm.pending} multiline />
-    <Row icon="document" title="Lĩnh vực quan tâm" subtitle={interestChoices.filter(([id]) => vm.data.interests.includes(id))
-      .map(([, label]) => label).join(', ') || 'Chưa chọn lĩnh vực'} onPress={vm.pending ? undefined : interests} />
-    <Heading>Bằng chứng năng lực</Heading>
-    {vm.data.evidence.map((item, index) => <Row key={index} title={item.label} subtitle={item.url}
-      onPress={vm.pending ? undefined : () => evidence(index)} />)}
-    <Button label="Thêm bằng chứng" tone="secondary" disabled={vm.pending || vm.data.evidence.length >= 8}
-      onPress={() => evidence()} />
-    {cv && <Row icon="document" title="CV của tôi" subtitle="Chia sẻ theo từng đơn ứng tuyển" onPress={vm.pending ? undefined : cv} />}
+    {onboarding ? <Body>Bạn có thể bổ sung kỹ năng, kinh nghiệm và CV trong mục Cá nhân.</Body> : <>
+      <Heading>Năng lực</Heading>
+      <Field label="Vai trò mong muốn" value={vm.data.desiredRole ?? ''}
+        onChangeText={(value) => vm.update('desiredRole', value)} maxLength={80} editable={!vm.pending} />
+      <Field label="Kỹ năng" placeholder="Phân cách bằng dấu phẩy" value={vm.skillsText}
+        error={vm.validation?.skills} maxLength={600} onChangeText={vm.setSkillsText} editable={!vm.pending} />
+      {vm.skills.length > 0 && <View style={styles.grid}>{vm.skills.slice(0, 12).map((skill) => <Badge key={skill}>{skill}</Badge>)}</View>}
+      <Field label="Mục tiêu" value={vm.data.goal ?? ''} onChangeText={(value) => vm.update('goal', value)}
+        maxLength={300} editable={!vm.pending} />
+      <Label>Lịch rảnh</Label>
+      <Choices options={Object.entries(participationLabels) as [typeof vm.mode, string][]}
+        value={vm.mode} change={vm.setMode} disabled={vm.pending} />
+      <View style={styles.hours}>
+        <View style={styles.half}><Field label="Giờ/tuần tối thiểu" value={vm.minHours} keyboardType="number-pad"
+          onChangeText={vm.setMinHours} maxLength={3} editable={!vm.pending} /></View>
+        <View style={styles.half}><Field label="Giờ/tuần tối đa" value={vm.maxHours} keyboardType="number-pad"
+          onChangeText={vm.setMaxHours} maxLength={3} editable={!vm.pending} /></View>
+      </View>
+      <FieldError message={vm.validation?.hours} />
+      <Field label="Giới thiệu" value={vm.data.bio ?? ''} onChangeText={(value) => vm.update('bio', value)}
+        maxLength={500} editable={!vm.pending} multiline />
+      <Row icon="document" title="Lĩnh vực quan tâm" subtitle={interestChoices.filter(([id]) => vm.data.interests.includes(id))
+        .map(([, label]) => label).join(', ') || 'Chưa chọn lĩnh vực'} onPress={vm.pending ? undefined : interests} />
+      <Heading>Bằng chứng năng lực</Heading>
+      {vm.data.evidence.map((item, index) => <Row key={index} title={item.label} subtitle={item.url}
+        onPress={vm.pending ? undefined : () => evidence(index)} />)}
+      <Button label="Thêm bằng chứng" tone="secondary" disabled={vm.pending || vm.data.evidence.length >= 8}
+        onPress={() => evidence()} />
+      {cv && <Row icon="document" title="CV của tôi" subtitle="Chia sẻ theo từng đơn ứng tuyển" onPress={vm.pending ? undefined : cv} />}
+    </>}
   </Page>;
 }
 
@@ -184,15 +183,17 @@ export function CvScreen({ back }: { back: () => void }) {
       <Label>Tệp đã chọn</Label>
       <Body>{attempt.file.name}{attempt.file.size === undefined ? '' : ` · ${Math.ceil(attempt.file.size / 1000)} KB`}</Body>
       {current && <Body>Thay CV sẽ thu hồi quyền chia sẻ gắn với bản hiện tại.</Body>}
+      {vm.failure && <Notice error>{profileError(vm.failure.cause)}</Notice>}
       <Button label={vm.uploading ? 'Đang tải lên…' : vm.failure ? 'Thử tải lại' : 'Tải CV lên'}
         disabled={vm.pending} onPress={() => void vm.upload()} />
       <Button label="Bỏ tệp đã chọn" disabled={vm.pending} tone="plain" onPress={vm.clear} />
     </Panel>}
-    {vm.me.result.status === 'ready' && !attempt && <Button
-      label={current ? 'Chọn PDF thay thế' : 'Chọn PDF'} disabled={vm.pending} onPress={() => void vm.choose()} />}
-    <Body>Định dạng PDF, tối đa 5 MB.</Body>
+    {vm.me.result.status === 'ready' && !attempt && <>
+      <Body>Chọn tệp PDF tối đa 5 MB.</Body>
+      <Button label={current ? 'Chọn PDF thay thế' : 'Chọn PDF'} disabled={vm.pending} onPress={() => void vm.choose()} />
+    </>}
     {vm.issue && <Notice error>{vm.issue}</Notice>}
-    {vm.failure && <Notice error>{profileError(vm.failure.cause)}</Notice>}
+    {!attempt && vm.failure && <Notice error>{profileError(vm.failure.cause)}</Notice>}
     <ConfirmSheet pending={vm.pending} cancel={() => setRemoveId(undefined)} action={removeId ? {
       title: 'Gỡ CV hiện tại?', detail: 'Các đơn đã chia sẻ CV này sẽ mất quyền truy cập.',
       label: 'Gỡ CV', danger: true, icon: 'document',
@@ -202,26 +203,22 @@ export function CvScreen({ back }: { back: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  display: { color: palette.ink, fontSize: 26, lineHeight: 34, fontWeight: '700' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   interest: { width: '47.5%', flexGrow: 0, flexDirection: 'row', alignItems: 'center', minHeight: 52,
-    paddingHorizontal: 12, gap: 7, borderWidth: 1, borderColor: palette.outline, borderRadius: 11 },
+    paddingHorizontal: 12, paddingVertical: 8, gap: 7, borderWidth: 1, borderColor: palette.outline, borderRadius: 11 },
+  interestFull: { width: '100%' },
+  interestPressed: { backgroundColor: colors.mint },
   selected: { backgroundColor: colors.mint, borderColor: palette.action },
   selectedLabel: { color: palette.action },
   check: { color: palette.action, marginLeft: 'auto', fontWeight: '700' },
   categoryIcon: { fontSize: 21, color: palette.action },
-  categoryTitle: { color: palette.ink, fontSize: 12, fontWeight: '600', flexShrink: 1 },
+  categoryTitle: { color: palette.ink, fontSize: 13, fontWeight: '600', flexShrink: 1 },
   choice: { borderRadius: 11, borderColor: palette.outline, borderWidth: 1, paddingHorizontal: 10,
-    minHeight: 44, justifyContent: 'center' },
-  field: { gap: 7 },
+    minHeight: 48, justifyContent: 'center' },
   actions: { gap: 8 },
   evidenceTabs: { flexDirection: 'row', borderRadius: 14, backgroundColor: palette.surface, padding: 4 },
-  evidenceTab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 12 },
+  evidenceTab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 12 },
   activeTab: { backgroundColor: colors.paper },
-  fieldLabel: { color: palette.ink, fontSize: 12, fontWeight: '600', lineHeight: 16 },
-  input: { minHeight: 52, paddingHorizontal: 15, paddingVertical: 11, borderRadius: 11, borderColor: palette.outline,
-    borderWidth: 1, backgroundColor: colors.paper, color: palette.ink, fontSize: 14 },
-  multiline: { minHeight: 70, textAlignVertical: 'top' },
   hours: { flexDirection: 'row', gap: 12 },
   half: { flex: 1 },
 });

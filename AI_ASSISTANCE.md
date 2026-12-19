@@ -33,3 +33,9 @@ Trong PR #27, Trung hiện thực luồng duyệt đề xuất cuộc thi. Codex
 Sau khi nhóm phát hiện lỗi tải CV trên APK Android, Codex đối chiếu log production với bộ gửi request của Expo và sửa cách mã hóa multipart cho PDF trên thiết bị. Ca kiểm thử kiểm tra tên tệp UTF-8, MIME type và nội dung PDF ở lớp HTTP.
 
 Trong đợt hoàn thiện UI trước phát hành, Codex rà APK 0.1.1 trên Android và đối chiếu bố cục danh sách cuộc thi, thanh tiêu đề và mục tài khoản với Mobbin. Codex hỗ trợ chỉnh Home, thẻ cuộc thi, biểu mẫu tuyển đội, nhãn ứng tuyển và các trạng thái trống. Nút đăng nhập dùng biểu tượng và font từ [hướng dẫn nhận diện của Google](https://developers.google.com/identity/branding-guidelines).
+
+Codex đối chiếu luồng chọn ngày và bố cục thanh tiêu đề với Mobbin, sau đó hỗ trợ thay trường nhập ngày bằng bộ chọn lịch trong luồng đăng tuyển và chỉnh cuộc thi. Cách tính ngày hết hạn theo giờ Việt Nam được kiểm tra qua các múi giờ. Home dùng cùng biểu tượng tin nhắn với hộp thư.
+
+Trong đợt rà giao diện trước phát hành, Codex hỗ trợ đặt lỗi ngay cạnh ô nhập, giới hạn bộ chọn số suất và lưu bản nháp tuyển dụng trên thiết bị. Codex cũng chỉnh luồng ứng tuyển để đưa lời nhắn và CV vào cùng một form, giữ danh sách khi làm mới Home và Search, rút gọn hồ sơ ban đầu và bổ sung thời gian tin nhắn cuối.
+
+Codex đối chiếu prototype và hướng dẫn tiếp cận Android để làm rõ nút Tin nhắn, trạng thái chọn, lỗi nhập liệu và điều hướng khi mở bàn phím. Đợt chỉnh sửa cũng đồng bộ cách trình bày bài tuyển, màn ứng tuyển, hồ sơ và các biểu mẫu quản trị. Kiểm tra trên máy ảo Android với dữ liệu mẫu, gồm thanh điều hướng và onboarding ở cỡ chữ 150%.

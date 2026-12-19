@@ -49,7 +49,7 @@ export function ActivityStack() {
 
 export function ApplyRoute({ tab }: { tab: 'home' | 'search' }) {
   const router = useRouter();
-  const { postId, draft } = useLocalSearchParams();
+  const { postId } = useLocalSearchParams();
   const { demo } = useApplicationsSource();
   const id = single(postId);
   const dismiss = () => {
@@ -57,7 +57,6 @@ export function ApplyRoute({ tab }: { tab: 'home' | 'search' }) {
     else router.dismissTo(`/${tab}`);
   };
   return <ApplyScreen key={`${id}-${demo?.role ?? ''}`} postId={id}
-    draft={draft === '1'}
     back={dismiss}
     home={() => { if (router.canDismiss()) router.dismissAll(); router.navigate('/home'); }}
     myApplications={({ id, post }) => {
@@ -131,7 +130,7 @@ export function ManagedPostsRoute() {
   const { teamId } = useLocalSearchParams();
   const router = useRouter();
   return <ManagedPostsScreen teamId={single(teamId)} {...useActivityNavigation()}
-    publish={(id) => router.navigate({ pathname: '/publish', params: { teamId: id, intent: uuid.v4() } })}
+    publish={(id) => router.navigate({ pathname: '/publish', params: { teamId: id, competitionId: '', intent: uuid.v4() } })}
     edit={(teamId, postId) => router.push({ pathname: '/activity/edit-post', params: { teamId, postId } })} />;
 }
 

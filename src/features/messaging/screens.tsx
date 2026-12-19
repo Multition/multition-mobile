@@ -6,7 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar, Body, Button, ConfirmSheet, Failure, Heading, LoadState, Notice, Page, PageItems, Panel } from '@/features/applications/ui';
-import { Badge, colors, MoreResults } from '@/features/discovery/ui';
+import { Badge, colors, Icon, MoreResults } from '@/features/discovery/ui';
 import { ApiError } from '@/lib/api';
 
 import type { Decision, InboxNotification, Target, User } from './api';
@@ -65,18 +65,22 @@ function dayLabel(value: string) {
     : date.toLocaleDateString('vi-VN', { day: 'numeric', month: 'long' });
 }
 
-function ListRow({ label, detail, glyph, unread, onPress }: {
-  label: string; detail?: string; glyph: keyof typeof artwork; unread?: boolean; onPress: () => void;
+function ListRow({ label, detail, time, glyph, unread, onPress }: {
+  label: string; detail?: string; time?: string; glyph: keyof typeof artwork; unread?: boolean; onPress: () => void;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={unread ? `${label}, chưa đọc, ${detail ?? ''}` : undefined}
-    onPress={onPress} style={({ pressed }) => [styles.listRow, pressed && styles.pressed]}>
+  const accessibilityLabel = [label, unread && 'Chưa đọc', detail, time].filter(Boolean).join(', ');
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel}
+    onPress={onPress} style={({ pressed }) => [styles.listRow, pressed && styles.rowPressed]}>
     <View style={styles.tile}><Art name={glyph} /></View>
     <View style={styles.rowText}>
-      <Text style={styles.rowTitle}>{label}</Text>
+      <View style={styles.listHeading}>
+        <Text style={[styles.rowTitle, styles.listTitle, unread && styles.unreadTitle]}>{label}</Text>
+        {time && <Text style={[styles.meta, styles.listTime]}>{time}</Text>}
+      </View>
       {detail && <Text style={styles.meta} numberOfLines={2}>{detail}</Text>}
     </View>
     {unread && <View style={styles.dot} />}
-    <Art name="chevron" />
+    {!time && <Art name="chevron" />}
   </Pressable>;
 }
 
@@ -134,16 +138,24 @@ export function NotificationsScreen({ open }: OpenTarget) {
 
 export function ConversationsScreen({ back, open, requests }: Back & OpenTarget & { requests: () => void }) {
   const vm = useConversationsViewModel();
-  return <Page title="Tin nhắn" back={back} white>
-    <View style={styles.search}><Art name="search" /><TextInput accessibilityLabel="Tìm cuộc trò chuyện"
+  const [searchFocused, setSearchFocused] = useState(false);
+  return <Page title="Tin nhắn" back={back} white keyboard>
+    <View style={[styles.search, searchFocused && styles.searchFocused]}><Art name="search" /><TextInput accessibilityLabel="Tìm cuộc trò chuyện"
       placeholder="Tìm cuộc trò chuyện" placeholderTextColor={colors.muted} style={styles.searchInput}
-      value={vm.search} onChangeText={vm.setSearch} /></View>
+      onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)}
+      autoCorrect={false} enterKeyHint="search" value={vm.search} onChangeText={vm.setSearch} />
+      {!!vm.search && <Pressable accessibilityRole="button" accessibilityLabel="Xóa từ khóa"
+        onPress={() => vm.setSearch('')} style={({ pressed }) => [styles.iconButton, pressed && styles.rowPressed]}>
+        <Icon name="clear" size={18} />
+      </Pressable>}
+    </View>
     <ListRow label="Yêu cầu trò chuyện" detail="Đã nhận và đã gửi" glyph="people" onPress={requests} />
-    <Text style={styles.section}>Cuộc trò chuyện</Text>
+    <Text accessibilityRole="header" style={styles.section}>Cuộc trò chuyện</Text>
     <PageItems pages={vm.pages} empty={vm.search ? 'Không tìm thấy cuộc trò chuyện.' : 'Chưa có cuộc trò chuyện.'}
       emptyIcon={vm.search.trim() ? 'search' : 'chat'}>
-      {(item) => <ListRow key={item.id} label={conversationName(item) + (item.kind === 'TEAM' ? ' · Nhóm đội' : '')}
+      {(item) => <ListRow key={item.id} label={item.kind === 'TEAM' ? `Đội ${conversationName(item)}` : conversationName(item)}
         detail={item.lastMessage ? `${item.lastMessage.sender.displayName} · ${item.lastMessage.text}` : 'Chưa có tin nhắn'}
+        time={item.lastMessage ? stamp(item.lastMessage.createdAt) : undefined}
         glyph={item.kind === 'TEAM' ? 'team' : 'person'} onPress={() => open({ kind: 'CONVERSATION', id: item.id })} />}
     </PageItems>
     {!vm.pages.items.length && <MoreResults {...vm.pages} />}
@@ -247,10 +259,12 @@ export function ConversationScreen({ id, teamId, back, openTeam, notifications, 
   if (!chat) return <Page title="Cuộc trò chuyện" back={back} white><LoadState empty="Không tìm thấy cuộc trò chuyện."
     query={{ result: problem ? { status: 'error', error: problem.cause } : { status: 'loading' }, retry: vm.retry }} /></Page>;
   const { conversation, userId, history } = chat;
+  const sendDisabled = vm.pending || !vm.text.trim();
   return <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.chatFrame}>
     <KeyboardAvoidingView behavior="padding" style={styles.chatFrame}>
       <View style={styles.chatHeader}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={back} style={styles.iconButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={back}
+          style={({ pressed }) => [styles.iconButton, pressed && styles.rowPressed]}>
           <Art name="back" />
         </Pressable>
         <Avatar user={conversation.peer ?? { displayName: conversationName(conversation), avatarUrl: null }} />
@@ -286,16 +300,17 @@ export function ConversationScreen({ id, teamId, back, openTeam, notifications, 
         {vm.loseNextResponse && <Button label="Mất phản hồi lần gửi kế tiếp (demo)" tone="plain" onPress={vm.loseNextResponse} />}
         <Failure failure={vm.sendFailure} />
         {vm.expired && <Notice>Đã quá thời hạn thử lại. Kiểm tra lịch sử trước khi soạn tin mới.</Notice>}
-        <View style={styles.identity}>
+        <View style={styles.composerRow}>
           <TextInput accessibilityLabel="Nhập tin nhắn" placeholder="Nhập tin nhắn" placeholderTextColor={colors.muted}
             multiline value={vm.text} editable={!vm.retrying && !vm.pending}
             onChangeText={vm.setText} style={[styles.input, styles.rowText]} />
           {vm.retrying ? <Button label="Thử lại" disabled={vm.pending} onPress={() => void vm.submit()} />
             : <Pressable accessibilityRole="button" accessibilityLabel="Gửi tin nhắn"
-              accessibilityState={{ disabled: vm.pending || !vm.text.trim() }} disabled={vm.pending || !vm.text.trim()}
+              accessibilityState={{ disabled: sendDisabled }} disabled={sendDisabled}
               onPress={() => void vm.submit()}
-              style={[styles.iconButton, styles.send, (vm.pending || !vm.text.trim()) && styles.pressed]}>
-              <Text style={styles.sendArrow}>↑</Text>
+              style={({ pressed }) => [styles.iconButton, styles.send, sendDisabled && styles.sendDisabled,
+                pressed && !sendDisabled && styles.sendPressed]}>
+              <Icon name="send" size={23} color={sendDisabled ? colors.muted : colors.paper} />
             </Pressable>}
         </View>
       </View>
@@ -307,8 +322,12 @@ const styles = StyleSheet.create({
   listRow: { flexDirection: 'row', alignItems: 'center', minHeight: 65, gap: 12, paddingVertical: 10,
     borderBottomWidth: 1, borderBottomColor: colors.border },
   rowText: { flex: 1, gap: 4 },
-  rowTitle: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.ink },
-  pressed: { opacity: 0.55 },
+  rowTitle: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: colors.ink },
+  listHeading: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  listTitle: { flex: 1 },
+  listTime: { maxWidth: '44%', flexShrink: 1, textAlign: 'right' },
+  unreadTitle: { fontWeight: '800' },
+  rowPressed: { backgroundColor: colors.mint },
   meta: { fontSize: 12, lineHeight: 16, color: colors.muted },
   section: { fontSize: 15, fontWeight: '600', color: colors.ink, paddingVertical: 5 },
   tile: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.mint },
@@ -323,7 +342,8 @@ const styles = StyleSheet.create({
   guidance: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: colors.mint },
   search: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 10, minHeight: 48,
     borderWidth: 1, borderColor: colors.border, borderRadius: 15, backgroundColor: colors.surface },
-  searchInput: { flex: 1, color: colors.ink, fontSize: 14 },
+  searchInput: { minHeight: 48, flex: 1, color: colors.ink, fontSize: 15 },
+  searchFocused: { borderColor: colors.teal, backgroundColor: colors.paper },
   opening: { minHeight: 112, textAlignVertical: 'top' },
   input: { color: colors.ink, borderColor: colors.border, borderWidth: 1, borderRadius: 12, minHeight: 50,
     maxHeight: 150, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, backgroundColor: colors.paper },
@@ -342,6 +362,8 @@ const styles = StyleSheet.create({
   message: { color: colors.ink, fontSize: 14, lineHeight: 20 },
   onDark: { color: colors.paper },
   composer: { borderTopWidth: 1, borderColor: colors.border, paddingHorizontal: 24, paddingBottom: 12, paddingTop: 8, gap: 8 },
-  send: { backgroundColor: colors.teal },
-  sendArrow: { color: colors.paper, fontSize: 24, fontWeight: '600' },
+  composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  send: { backgroundColor: colors.teal, marginBottom: 1 },
+  sendDisabled: { backgroundColor: colors.surface },
+  sendPressed: { backgroundColor: colors.tealDark },
 });

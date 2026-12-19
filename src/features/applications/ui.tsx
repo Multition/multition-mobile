@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
+import type { ComponentProps, PropsWithChildren, ReactNode, Ref } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -30,20 +30,22 @@ export const closedReasons: Record<NonNullable<Application['closedReason']>, str
 };
 
 export function Page({
-  title, back, footer, headerAction, white, keyboard, standalone, keyboardShouldPersistTaps = 'handled', children,
+  title, back, footer, headerAction, white, keyboard, standalone, scrollRef, keyboardShouldPersistTaps = 'handled', children,
 }: PropsWithChildren<{
   title: string; back?: () => void; footer?: ReactNode; headerAction?: ReactNode; white?: boolean;
-  keyboard?: boolean; standalone?: boolean; keyboardShouldPersistTaps?: 'handled' | 'always';
+  keyboard?: boolean; standalone?: boolean; scrollRef?: Ref<ScrollView>; keyboardShouldPersistTaps?: 'handled' | 'always';
 }>) {
   const content = <>
       <View style={styles.header}>
-        {back && <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={back} style={styles.back}>
+        {back && <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={back}
+          style={({ pressed }) => [styles.back, pressed && styles.surfacePressed]}>
           <Icon name="back" size={18} />
         </Pressable>}
         <Text accessibilityRole="header" style={[styles.headerText, !back && !headerAction && styles.rootTitle]}>{title}</Text>
         {headerAction}
       </View>
-      <ScrollView style={[styles.page, white && styles.white]} keyboardShouldPersistTaps={keyboardShouldPersistTaps}
+      <ScrollView ref={scrollRef} style={[styles.page, white && styles.white]} keyboardShouldPersistTaps={keyboardShouldPersistTaps}
+        keyboardDismissMode={keyboard ? 'on-drag' : 'none'}
         contentContainerStyle={styles.content}>
         {children}
       </ScrollView>
@@ -105,10 +107,12 @@ export function Button({ label, onPress, disabled = false, tone = 'primary' }: {
   disabled?: boolean;
   tone?: 'primary' | 'secondary' | 'danger' | 'plain';
 }) {
+  const pressedStyle = tone === 'primary' ? styles.primaryPressed : tone === 'danger' ? styles.dangerPressed : styles.surfacePressed;
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled }} onPress={onPress} disabled={disabled}
-      style={({ pressed }) => [styles.button, styles[tone], (pressed || disabled) && styles.dim]}>
-      <Text style={[styles.buttonText, tone === 'secondary' && styles.secondaryText, tone === 'plain' && styles.plainText]}>{label}</Text>
+      style={({ pressed }) => [styles.button, styles[tone], pressed && !disabled && pressedStyle, disabled && styles.buttonDisabled]}>
+      <Text style={[styles.buttonText, tone === 'secondary' && styles.secondaryText, tone === 'plain' && styles.plainText,
+        disabled && styles.buttonDisabledText]}>{label}</Text>
     </Pressable>
   );
 }
@@ -211,7 +215,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 56, backgroundColor: colors.paper, paddingHorizontal: 24, gap: 8 },
   headerText: { color: palette.ink, fontSize: 16, fontWeight: '700', flex: 1 },
   rootTitle: { fontSize: 26, fontWeight: '800' },
-  back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
   panel: { gap: 8, padding: 14, backgroundColor: colors.paper, borderColor: palette.outline, borderWidth: 1, borderRadius: 14 },
   tint: { backgroundColor: colors.mint },
   heading: { fontSize: 19, lineHeight: 24, fontWeight: '800', color: palette.ink },
@@ -228,8 +232,13 @@ const styles = StyleSheet.create({
   errorText: { color: palette.red },
   button: { minHeight: 52, justifyContent: 'center', alignItems: 'center', padding: 12, borderRadius: 12, borderWidth: 1 },
   primary: { backgroundColor: palette.action, borderColor: palette.action },
+  primaryPressed: { backgroundColor: colors.tealDark, borderColor: colors.tealDark },
   secondary: { backgroundColor: colors.paper, borderColor: palette.outline },
   danger: { backgroundColor: palette.red, borderColor: palette.red },
+  dangerPressed: { backgroundColor: '#873632', borderColor: '#873632' },
+  surfacePressed: { backgroundColor: colors.mint },
+  buttonDisabled: { backgroundColor: colors.surface, borderColor: colors.border },
+  buttonDisabledText: { color: colors.muted },
   plain: { borderColor: 'transparent', minHeight: 48 },
   plainText: { color: colors.muted, fontSize: 13 },
   buttonText: { fontSize: 15, lineHeight: 21, fontWeight: '600', color: colors.paper, textAlign: 'center' },

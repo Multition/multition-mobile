@@ -21,7 +21,7 @@ export function useHomeViewModel() {
   const load = useCallback((cursor: string | undefined, signal: AbortSignal) =>
     api.listCompetitions({ featured: true, category, cursor }, signal), [api, category]);
 
-  const competitions = usePages(load);
+  const competitions = usePages(load, true);
   useRefreshOnFocus(competitions.retry);
   return { category, setCategory, competitions, currentTime };
 }
@@ -46,10 +46,10 @@ export function useSearchViewModel(initialKeyword = '') {
     api.listCompetitions({ q, cursor }, signal), [api, q]);
   const loadPosts = useCallback((cursor: string | undefined, signal: AbortSignal) =>
     api.listPosts({ q, cursor }, signal), [api, q]);
-  const competitions = usePages(trimmed === debounced && tab === 'competitions' ? loadCompetitions : null);
+  const competitions = usePages(trimmed === debounced && tab === 'competitions' ? loadCompetitions : null, true);
   useRefreshOnFocus(competitions.retry);
   const settled = trimmed === debounced;
-  const posts = usePages(settled && tab === 'teams' ? loadPosts : null);
+  const posts = usePages(settled && tab === 'teams' ? loadPosts : null, true);
   useRefreshOnFocus(posts.retry);
 
   return {

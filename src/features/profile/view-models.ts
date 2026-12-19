@@ -19,27 +19,28 @@ export function useProfileForm(initial: ProfileInput) {
   const [minHours, setMinHours] = useState(initial.availability?.minHoursPerWeek.toString() ?? '');
   const [maxHours, setMaxHours] = useState(initial.availability?.maxHoursPerWeek.toString() ?? '');
   const [mode, setMode] = useState(initial.availability?.mode ?? 'HYBRID');
-  const [validation, setValidation] = useState<string>();
+  const [showErrors, setShowErrors] = useState(false);
   const operation = useOperation();
   const update = <K extends keyof ProfileInput>(key: K, value: ProfileInput[K]) => {
     setData((old) => ({ ...old, [key]: value }));
-    setValidation(undefined);
   };
   const skills = [...new Set(skillsText.split(',').map((skill) => skill.trim()).filter(Boolean))];
+  const displayName = data.displayName.trim();
+  const hasHours = minHours.trim() !== '' || maxHours.trim() !== '';
+  const min = Number(minHours);
+  const max = Number(maxHours);
+  const invalidHours = hasHours && (!/^\d{1,3}$/.test(minHours) || !/^\d{1,3}$/.test(maxHours) || min > max || max > 168);
+  const errors = {
+    displayName: !displayName ? 'Nhập tên hiển thị của bạn.' : undefined,
+    skills: skills.length > 12 || skills.some((skill) => [...skill].length > 48)
+      ? 'Dùng tối đa 12 kỹ năng, mỗi kỹ năng tối đa 48 ký tự.' : undefined,
+    hours: invalidHours ? 'Nhập hai mốc từ 0 đến 168 giờ. Mức tối đa phải bằng hoặc lớn hơn mức tối thiểu.' : undefined,
+  };
+  const hasErrors = !!(errors.displayName || errors.skills || errors.hours);
 
   async function save() {
-    const displayName = data.displayName.trim();
-    const hasHours = minHours.trim() !== '' || maxHours.trim() !== '';
-    const min = Number(minHours);
-    const max = Number(maxHours);
-    const invalidHours = hasHours && (!/^\d{1,3}$/.test(minHours) || !/^\d{1,3}$/.test(maxHours) || min > max || max > 168);
-    if (!displayName || invalidHours || skills.length > 12 || skills.some((skill) => [...skill].length > 48)) {
-      setValidation(!displayName ? 'Hãy nhập tên hiển thị.' : invalidHours
-        ? 'Nhập cả hai mốc giờ từ 0 đến 168. Số giờ tối thiểu không được vượt mức tối đa.'
-        : 'Dùng tối đa 12 kỹ năng, mỗi kỹ năng tối đa 48 ký tự.');
-      return;
-    }
-    setValidation(undefined);
+    setShowErrors(hasErrors);
+    if (hasErrors) return;
     const result = await operation.run(() => api.saveProfile({
       ...data, displayName, skills,
       school: data.school?.trim() || null, bio: data.bio?.trim() || null,
@@ -50,7 +51,8 @@ export function useProfileForm(initial: ProfileInput) {
   }
 
   return { data, update, skillsText, setSkillsText, skills, minHours, setMinHours, maxHours, setMaxHours,
-    mode, setMode, validation, save, pending: operation.pending, failure: operation.failure };
+    mode, setMode, validation: showErrors && hasErrors ? errors : undefined, save,
+    pending: operation.pending, failure: operation.failure };
 }
 
 export function useEvidenceForm(initial?: Evidence) {

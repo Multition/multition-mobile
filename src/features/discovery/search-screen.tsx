@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -15,21 +16,25 @@ export function SearchScreen({ openCompetition, openPost, initialKeyword }: {
   initialKeyword?: string;
 }) {
   const { tab, setTab, keyword, setKeyword, competitions, posts, currentTime } = useSearchViewModel(initialKeyword);
+  const [focused, setFocused] = useState(false);
   const results = tab === 'teams' ? posts : competitions;
   const empty = <QueryState
     status={results.result.status}
     error={results.result.status === 'error' ? results.result.error : undefined}
     empty={keyword.trim() ? 'Không có kết quả phù hợp.' : tab === 'teams' ? 'Chưa có đội đang tuyển.' : 'Chưa có cuộc thi.'}
     emptyIcon={keyword.trim() ? 'search' : tab === 'teams' ? 'people' : 'trophy'}
+    emptyAction={keyword.trim() ? { label: 'Xóa từ khóa', onPress: () => setKeyword('') } : undefined}
     retry={results.retry}
   />;
   const placeholder = tab === 'teams' ? 'Tên đội, vai trò hoặc kỹ năng' : 'Tên cuộc thi hoặc ban tổ chức';
+  const footer = results.refreshError ? <QueryState status="error" error={results.refreshError}
+    retry={results.retry} empty="" /> : <MoreResults {...results} />;
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <View style={styles.header}>
         <Text accessibilityRole="header" style={styles.title}>Tìm kiếm</Text>
-        <View style={styles.field}>
+        <View style={[styles.field, focused && styles.fieldFocused]}>
           <Icon name="search" color={colors.teal} />
           <TextInput
             accessibilityLabel="Từ khóa tìm kiếm"
@@ -38,6 +43,8 @@ export function SearchScreen({ openCompetition, openPost, initialKeyword }: {
             enterKeyHint="search"
             maxLength={100}
             onChangeText={setKeyword}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             placeholder={placeholder}
             placeholderTextColor={colors.muted}
             style={styles.input}
@@ -45,7 +52,7 @@ export function SearchScreen({ openCompetition, openPost, initialKeyword }: {
           />
           {!!keyword && (
             <Pressable accessibilityRole="button" accessibilityLabel="Xóa từ khóa"
-              onPress={() => setKeyword('')} style={styles.clear}
+              onPress={() => setKeyword('')} style={({ pressed }) => [styles.clear, pressed && styles.clearPressed]}
             >
               <Icon name="clear" size={18} />
             </Pressable>
@@ -55,7 +62,7 @@ export function SearchScreen({ openCompetition, openPost, initialKeyword }: {
           {tabs.map(({ key, title }) => {
             const selected = tab === key;
             return (
-              <Pressable key={key} accessibilityRole="tab" aria-selected={selected}
+              <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected }}
                 onPress={() => setTab(key)} style={styles.tab}
               >
                 <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{title}</Text>
@@ -74,8 +81,10 @@ export function SearchScreen({ openCompetition, openPost, initialKeyword }: {
           renderItem={({ item }) => <PostCard item={item} onPress={() => openPost(item.id)} />}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
+          refreshing={posts.refreshing}
+          onRefresh={posts.retry}
           ListEmptyComponent={empty}
-          ListFooterComponent={<MoreResults {...posts} />}
+          ListFooterComponent={footer}
         />
       ) : (
         <FlatList
@@ -88,8 +97,10 @@ export function SearchScreen({ openCompetition, openPost, initialKeyword }: {
           )}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
+          refreshing={competitions.refreshing}
+          onRefresh={competitions.retry}
           ListEmptyComponent={empty}
-          ListFooterComponent={<MoreResults {...competitions} />}
+          ListFooterComponent={footer}
         />
       )}
     </SafeAreaView>
@@ -125,6 +136,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: 14,
   },
+  fieldFocused: { borderColor: colors.teal, backgroundColor: colors.paper },
   input: {
     minHeight: 46,
     flex: 1,
@@ -137,7 +149,9 @@ const styles = StyleSheet.create({
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: 12,
   },
+  clearPressed: { backgroundColor: colors.mint },
   tabs: {
     flexDirection: 'row',
     borderBottomWidth: 1,
@@ -154,6 +168,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontSize: 15,
     fontWeight: '700',
+    textAlign: 'center',
   },
   tabTextSelected: {
     color: colors.teal,
