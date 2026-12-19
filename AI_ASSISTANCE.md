@@ -31,3 +31,5 @@ Trong PR #26, Trung hiện thực các màn onboarding, chỉnh hồ sơ và min
 Trong PR #27, Trung hiện thực luồng duyệt đề xuất cuộc thi. Codex hỗ trợ xử lý xung đột với PR #26, nối điều hướng theo quyền, kiểm tra chỉnh sửa và gộp cuộc thi, đồng thời đưa bộ test admin vào CI. [Cách chạy thử](README.md#quản-trị-cuộc-thi)
 
 Sau khi nhóm phát hiện lỗi tải CV trên APK Android, Codex đối chiếu log production với bộ gửi request của Expo và sửa cách mã hóa multipart cho PDF trên thiết bị. Ca kiểm thử kiểm tra tên tệp UTF-8, MIME type và nội dung PDF ở lớp HTTP.
+
+Trong đợt hoàn thiện UI trước phát hành, Codex rà APK 0.1.1 trên Android và đối chiếu bố cục danh sách cuộc thi, thanh tiêu đề và mục tài khoản với Mobbin. Codex hỗ trợ chỉnh Home, thẻ cuộc thi, biểu mẫu tuyển đội, nhãn ứng tuyển và các trạng thái trống. Nút đăng nhập dùng biểu tượng và font từ [hướng dẫn nhận diện của Google](https://developers.google.com/identity/branding-guidelines).

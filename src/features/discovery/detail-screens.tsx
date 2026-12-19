@@ -7,7 +7,7 @@ import { Body, Button, Heading, Label, Page, Panel } from '@/features/applicatio
 
 import type { Competition, RecruitmentPost, RecruitmentPostDetail } from './api';
 import {
-  ActionButton, Badge, categoryLabels, colors, Cover, formatDate, formatHours, Icon, modes, MoreResults, QueryState,
+  ActionButton, Badge, categoryLabels, colors, Cover, formatDate, formatHours, formatTeamSize, Icon, modes, MoreResults, QueryState,
 } from './ui';
 import { useCompetitionViewModel, useRecruitmentViewModel } from './view-models';
 
@@ -23,13 +23,6 @@ function DetailFrame({ title, goBack, children }: PropsWithChildren<{ title: str
       {children}
     </SafeAreaView>
   );
-}
-
-function teamSize({ minTeamSize: min, maxTeamSize: max }: Competition) {
-  if (min !== null && max !== null) return min === max ? `${min} người` : `${min}–${max} người`;
-  if (min !== null) return `Từ ${min} người`;
-  if (max !== null) return `Tối đa ${max} người`;
-  return null;
 }
 
 export function CompetitionScreen({ id, goBack, openPost }: {
@@ -51,7 +44,7 @@ export function CompetitionScreen({ id, goBack, openPost }: {
   }
 
   const item = result.data;
-  const size = teamSize(item);
+  const size = formatTeamSize(item);
 
   return (
     <DetailFrame title="Cuộc thi" goBack={goBack}>
@@ -91,7 +84,7 @@ export function CompetitionScreen({ id, goBack, openPost }: {
         }
         ListEmptyComponent={<QueryState status={posts.result.status}
           error={posts.result.status === 'error' ? posts.result.error : undefined}
-          retry={posts.retry} empty="Cuộc thi này chưa có đội đang tuyển."
+          retry={posts.retry} empty="Cuộc thi này chưa có đội đang tuyển." emptyIcon="people"
         />}
         ListFooterComponent={<MoreResults {...posts} />}
       />
@@ -192,12 +185,13 @@ export function RecruitmentScreen({ id, goBack, apply, applicationActions, reque
   const canApply = post.status === 'OPEN' && !applyBlockedReason;
   const verificationPending = verification === 'PENDING_VERIFICATION';
   const footer = applicationId ? applicationActions(applicationId, verificationPending)
-    : <Button label={canApply ? verificationPending ? 'Ứng tuyển' : 'Ứng tuyển vào đội' : applyBlockedReason === 'ALREADY_IN_TEAM'
+    : <Button label={canApply ? 'Ứng tuyển' : applyBlockedReason === 'ALREADY_IN_TEAM'
       ? 'Bạn đã có đội trong cuộc thi này' : 'Bài tuyển đã dừng nhận đơn'} disabled={!canApply}
       onPress={() => apply(post.id, verificationPending)} />;
 
   const chatAction = <Button label="Yêu cầu trò chuyện"
-    tone="plain" onPress={() => requestChat(post.captain.id, post.id)} />;
+    tone="secondary" onPress={() => requestChat(post.captain.id, post.id)} />;
+  const deadline = formatDate(post.closesAt);
 
   if (verificationPending) {
     return <Page title="Bài tuyển" back={goBack} footer={footer}>
@@ -205,12 +199,12 @@ export function RecruitmentScreen({ id, goBack, apply, applicationActions, reque
         <Heading>{post.team.name} tuyển {post.role}</Heading>
         <Body>{post.competition.title}</Body>
         <Badge tone="warning">Cuộc thi chưa xác minh</Badge>
+        <Body>{`Hạn nhận đơn · ${deadline}`}</Body>
       </Panel>
       <Panel>
         <Label>{`${post.slotsRemaining} vị trí · ${post.role}`}</Label>
         {!!post.requiredSkills.length && <Body>{post.requiredSkills.join(' · ')}</Body>}
         <Body>{`${modes[post.commitment.mode]} · ${formatHours(post.commitment)}/tuần`}</Body>
-        <Body>{`Nhận đơn đến ${formatDate(post.closesAt)}`}</Body>
       </Panel>
       <Panel>
         <Label>Mục tiêu của đội</Label>
@@ -235,6 +229,7 @@ export function RecruitmentScreen({ id, goBack, apply, applicationActions, reque
         </View>
         <Text accessibilityRole="header" style={styles.title}>{post.team.name} tìm {post.role}</Text>
         <Text style={styles.competitionLink}>{post.competition.title}</Text>
+        <Text style={styles.cardMeta}><Text style={styles.strong}>Hạn nhận đơn </Text>{deadline}</Text>
         {post.competition.reviewReason && <Text style={styles.body}>{post.competition.reviewReason}</Text>}
         <View style={styles.metrics}>
           <Metric value={`${post.confirmedMemberCount}/${post.targetTeamSize}`} label="Thành viên" />
@@ -263,7 +258,6 @@ export function RecruitmentScreen({ id, goBack, apply, applicationActions, reque
           </View>
         </View>
         {chatAction}
-        <Text style={styles.cardMeta}><Text style={styles.strong}>Hạn tuyển </Text>{formatDate(post.closesAt)}</Text>
         {canApply && <Button label="Thêm lời nhắn hoặc CV" tone="plain" onPress={() => apply(post.id, true)} />}
       </ScrollView>
       <View style={styles.recruitmentFooter}>{footer}</View>
@@ -293,8 +287,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   back: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },

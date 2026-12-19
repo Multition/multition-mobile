@@ -7,21 +7,30 @@ import type { Category } from './api';
 import { usePages, useRefreshOnFocus, useResource } from './queries';
 import { useDiscoveryApi } from './source';
 
+function useCompetitionClock() {
+  const [currentTime, setCurrentTime] = useState(Date.now);
+  const refresh = useCallback(() => setCurrentTime(Date.now()), []);
+  useRefreshOnFocus(refresh);
+  return currentTime;
+}
+
 export function useHomeViewModel() {
   const api = useDiscoveryApi();
+  const currentTime = useCompetitionClock();
   const [category, setCategory] = useState<Category>();
   const load = useCallback((cursor: string | undefined, signal: AbortSignal) =>
     api.listCompetitions({ featured: true, category, cursor }, signal), [api, category]);
 
   const competitions = usePages(load);
   useRefreshOnFocus(competitions.retry);
-  return { category, setCategory, competitions };
+  return { category, setCategory, competitions, currentTime };
 }
 
 export type SearchTab = 'teams' | 'competitions';
 
 export function useSearchViewModel(initialKeyword = '') {
   const api = useDiscoveryApi();
+  const currentTime = useCompetitionClock();
   const [tab, setTab] = useState<SearchTab>('teams');
   const [keyword, setKeyword] = useState(initialKeyword);
   const trimmed = keyword.trim();
@@ -50,6 +59,7 @@ export function useSearchViewModel(initialKeyword = '') {
     setKeyword,
     competitions,
     posts,
+    currentTime,
   };
 }
 

@@ -14,12 +14,13 @@ export function SearchScreen({ openCompetition, openPost, initialKeyword }: {
   openPost: (id: string) => void;
   initialKeyword?: string;
 }) {
-  const { tab, setTab, keyword, setKeyword, competitions, posts } = useSearchViewModel(initialKeyword);
+  const { tab, setTab, keyword, setKeyword, competitions, posts, currentTime } = useSearchViewModel(initialKeyword);
   const results = tab === 'teams' ? posts : competitions;
   const empty = <QueryState
     status={results.result.status}
     error={results.result.status === 'error' ? results.result.error : undefined}
     empty={keyword.trim() ? 'Không có kết quả phù hợp.' : tab === 'teams' ? 'Chưa có đội đang tuyển.' : 'Chưa có cuộc thi.'}
+    emptyIcon={keyword.trim() ? 'search' : tab === 'teams' ? 'people' : 'trophy'}
     retry={results.retry}
   />;
   const placeholder = tab === 'teams' ? 'Tên đội, vai trò hoặc kỹ năng' : 'Tên cuộc thi hoặc ban tổ chức';
@@ -82,7 +83,9 @@ export function SearchScreen({ openCompetition, openPost, initialKeyword }: {
           contentContainerStyle={styles.results}
           data={competitions.items}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <CompetitionCard item={item} onPress={() => openCompetition(item.id)} />}
+          renderItem={({ item }) => (
+            <CompetitionCard item={item} currentTime={currentTime} onPress={() => openCompetition(item.id)} />
+          )}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           ListEmptyComponent={empty}
@@ -130,8 +133,8 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   clear: {
-    minWidth: 40,
-    minHeight: 44,
+    minWidth: 48,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -145,7 +148,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 12,
-    minHeight: 44,
+    minHeight: 48,
   },
   tabText: {
     color: colors.muted,

@@ -101,7 +101,7 @@ export function ProfileFormScreen({ vm, onboarding, avatarUrl, back, save, inter
       onPress={vm.pending ? undefined : () => evidence(index)} />)}
     <Button label="Thêm bằng chứng" tone="secondary" disabled={vm.pending || vm.data.evidence.length >= 8}
       onPress={() => evidence()} />
-    {cv && <Row icon="document" title="CV & thành tích" subtitle="Quản lý PDF riêng tư" onPress={vm.pending ? undefined : cv} />}
+    {cv && <Row icon="document" title="CV của tôi" subtitle="Chia sẻ theo từng đơn ứng tuyển" onPress={vm.pending ? undefined : cv} />}
   </Page>;
 }
 

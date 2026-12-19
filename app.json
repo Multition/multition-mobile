@@ -2,7 +2,7 @@
   "expo": {
     "name": "Multition",
     "slug": "multition-mobile",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "multition",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.multition.app",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#DFF6F2",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

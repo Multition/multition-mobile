@@ -94,6 +94,7 @@ export function usePublishViewModel(initialTeamId?: string) {
       const min = Math.max(2, competition?.minTeamSize ?? 2);
       const max = competition?.maxTeamSize;
       if (!(size >= min && size <= (max ?? Infinity))) {
+        if (max === min) return setError(`Đội cần có đúng ${min} người, tính cả trưởng đội.`);
         return setError(`Nhập quy mô đội từ ${min}${max ? ` đến ${max}` : ''} người, tính cả trưởng đội.`);
       }
       const newTeam = { name, targetTeamSize: size };

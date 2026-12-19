@@ -23,7 +23,7 @@ const verificationLabels: Record<Review['verificationStatus'], string> = {
 function PendingList({ open }: { open: (id: string) => void }) {
   const pages = useQueue();
   return <>
-    <PageItems pages={pages} empty="Không có đề xuất đang chờ xác minh.">
+    <PageItems pages={pages} empty="Không có đề xuất đang chờ xác minh." emptyIcon="trophy">
       {(item) => <Panel key={item.id}>
         <Label>{item.title}</Label>
         <Body>{item.latestRecruitmentPost
@@ -44,7 +44,7 @@ function VerifiedList({ select, pending, choosing, selected, onSearch }: {
   return <>
     <FormField label="Tìm cuộc thi đã xác minh" maxLength={100} value={keyword} editable={!pending}
       onChangeText={(text) => { setKeyword(text); onSearch?.(); }} />
-    <PageItems pages={pages} empty="Không có cuộc thi phù hợp.">
+    <PageItems pages={pages} empty="Không có cuộc thi phù hợp." emptyIcon={keyword.trim() ? 'search' : 'trophy'}>
       {(item) => choosing
         ? <Panel key={item.id} tint={selected === item.id}>
           <Label>{item.title}</Label>
