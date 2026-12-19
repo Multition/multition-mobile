@@ -432,3 +432,49 @@ test('profile HTTP preserves multipart and idempotency through a token refresh a
     ['GET', '/v1/profiles/id%2Fwith-delimiter'], ['PUT', '/v1/me/cv'], ['PUT', '/v1/me/cv'],
     ['POST', '/v1/me/cv/download-link'], ['DELETE', '/v1/me/cv/cv%2Fwith-delimiter']]);
 });
+
+test('native CV upload sends a PDF with its original UTF-8 filename and binary contents', async (t) => {
+  const contents = [37, 80, 68, 70, 45, 255, 0, 128, 10];
+  const uri = 'content://test/documents/cv';
+  const fileName = 'Hồ sơ ứng tuyển.pdf';
+  const key = randomUUID();
+  const fileSystemFixture = `export class File {
+    constructor(uri) {
+      if (uri !== ${JSON.stringify(uri)}) throw new Error('Unexpected document URI');
+      this.size = ${contents.length};
+    }
+    async bytes() { return Uint8Array.from(${JSON.stringify(contents)}); }
+  }`;
+  const uuidFixture = 'import { randomUUID } from "node:crypto"; export const uuid = { v4: randomUUID };';
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === 'expo-file-system') {
+        return nextResolve(`data:text/javascript,${encodeURIComponent(fileSystemFixture)}`, context);
+      }
+      if (specifier === 'expo-modules-core') {
+        return nextResolve(`data:text/javascript,${encodeURIComponent(uuidFixture)}`, context);
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+
+  t.mock.method(globalThis, 'fetch', async (input, init) => {
+    assert(init.body instanceof Uint8Array);
+    const request = new Request(input, init);
+    assert.equal(new URL(request.url).pathname, '/v1/me/cv');
+    assert.equal(request.method, 'PUT');
+    assert.equal(request.headers.get('idempotency-key'), key);
+    assert.equal(request.headers.get('authorization'), 'Bearer native-fixture-token');
+    const formData = await request.formData();
+    const uploaded = formData.get('file');
+    assert.equal([...formData.keys()].length, 1);
+    assert.equal(uploaded.name, fileName);
+    assert.equal(uploaded.type, 'application/pdf');
+    assert.deepEqual(Array.from(new Uint8Array(await uploaded.arrayBuffer())), contents);
+    return Response.json({ fileName }, { status: 201 });
+  });
+
+  const api = createApplicationsApi(() => 'native-fixture-token');
+  assert.equal((await api.uploadCv({ uri, name: fileName, size: contents.length }, key)).fileName, fileName);
+});

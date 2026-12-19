@@ -19,10 +19,12 @@ type RequestOptions = {
   getAccessToken?: GetAccessToken;
   operation?: ApiOperation;
   method?: 'POST' | 'DELETE' | 'PUT' | 'PATCH';
-  body?: object | FormData;
   idempotencyKey?: string;
   timeoutMs?: number;
-};
+} & (
+  | { body?: object | FormData; multipart?: never }
+  | { body?: never; multipart: { bytes: Uint8Array<ArrayBuffer>; boundary: string } }
+);
 
 export type MvpRequest = <T>(
   template: keyof MvpPaths,
@@ -61,9 +63,14 @@ export async function requestApiJson<T>(path: string, options: RequestOptions = 
   }
   const search = query.toString();
   const url = `${apiUrl.replace(/\/+$/, '')}${path}${search ? `?${search}` : ''}`;
-  const body = options.body instanceof FormData ? options.body : options.body && JSON.stringify(options.body);
+  const body = options.multipart?.bytes ?? (
+    options.body instanceof FormData ? options.body : options.body && JSON.stringify(options.body)
+  );
   const headers = new Headers({ Accept: 'application/json, application/problem+json' });
   if (typeof body === 'string') headers.set('Content-Type', 'application/json');
+  if (options.multipart) {
+    headers.set('Content-Type', `multipart/form-data; boundary=${options.multipart.boundary}`);
+  }
   if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey);
 
   const controller = new AbortController();
