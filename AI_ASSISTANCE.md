@@ -29,3 +29,5 @@ Codex hỗ trợ tích hợp các route chat và thông báo vào nhóm tab đã
 Trong PR #26, Trung hiện thực các màn onboarding, chỉnh hồ sơ và minh chứng, CV riêng tư và chia sẻ CV theo đơn. Codex hỗ trợ tích hợp với điều hướng, OAuth, Sentry và HTTP client trên `main`, đồng thời kiểm tra multipart, retry và việc thu hồi quyền CV theo hợp đồng. [Kết quả và cách chạy thử](README.md#hồ-sơ-và-cv-riêng-tư)
 
 Trong PR #27, Trung hiện thực luồng duyệt đề xuất cuộc thi. Codex hỗ trợ xử lý xung đột với PR #26, nối điều hướng theo quyền, kiểm tra chỉnh sửa và gộp cuộc thi, đồng thời đưa bộ test admin vào CI. [Cách chạy thử](README.md#quản-trị-cuộc-thi)
+
+Sau khi nhóm phát hiện lỗi tải CV trên APK Android, Codex đối chiếu log production với bộ gửi request của Expo và sửa cách mã hóa multipart cho PDF trên thiết bị. Ca kiểm thử kiểm tra tên tệp UTF-8, MIME type và nội dung PDF ở lớp HTTP.
