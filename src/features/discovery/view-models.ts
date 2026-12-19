@@ -7,21 +7,30 @@ import type { Category } from './api';
 import { usePages, useRefreshOnFocus, useResource } from './queries';
 import { useDiscoveryApi } from './source';
 
+function useCompetitionClock() {
+  const [currentTime, setCurrentTime] = useState(Date.now);
+  const refresh = useCallback(() => setCurrentTime(Date.now()), []);
+  useRefreshOnFocus(refresh);
+  return currentTime;
+}
+
 export function useHomeViewModel() {
   const api = useDiscoveryApi();
+  const currentTime = useCompetitionClock();
   const [category, setCategory] = useState<Category>();
   const load = useCallback((cursor: string | undefined, signal: AbortSignal) =>
     api.listCompetitions({ featured: true, category, cursor }, signal), [api, category]);
 
-  const competitions = usePages(load);
+  const competitions = usePages(load, true);
   useRefreshOnFocus(competitions.retry);
-  return { category, setCategory, competitions };
+  return { category, setCategory, competitions, currentTime };
 }
 
 export type SearchTab = 'teams' | 'competitions';
 
 export function useSearchViewModel(initialKeyword = '') {
   const api = useDiscoveryApi();
+  const currentTime = useCompetitionClock();
   const [tab, setTab] = useState<SearchTab>('teams');
   const [keyword, setKeyword] = useState(initialKeyword);
   const trimmed = keyword.trim();
@@ -37,10 +46,10 @@ export function useSearchViewModel(initialKeyword = '') {
     api.listCompetitions({ q, cursor }, signal), [api, q]);
   const loadPosts = useCallback((cursor: string | undefined, signal: AbortSignal) =>
     api.listPosts({ q, cursor }, signal), [api, q]);
-  const competitions = usePages(trimmed === debounced && tab === 'competitions' ? loadCompetitions : null);
+  const competitions = usePages(trimmed === debounced && tab === 'competitions' ? loadCompetitions : null, true);
   useRefreshOnFocus(competitions.retry);
   const settled = trimmed === debounced;
-  const posts = usePages(settled && tab === 'teams' ? loadPosts : null);
+  const posts = usePages(settled && tab === 'teams' ? loadPosts : null, true);
   useRefreshOnFocus(posts.retry);
 
   return {
@@ -50,6 +59,7 @@ export function useSearchViewModel(initialKeyword = '') {
     setKeyword,
     competitions,
     posts,
+    currentTime,
   };
 }
 

@@ -6,12 +6,13 @@ import { EditPostScreen, PublishScreen } from './screens';
 
 export function PublishRoute() {
   const router = useRouter();
-  const { teamId, intent } = useLocalSearchParams<{ teamId?: string; intent?: string }>();
+  const { teamId, competitionId, intent } = useLocalSearchParams<{ teamId?: string; competitionId?: string; intent?: string }>();
   const { demo } = useApplicationsSource();
   const clearTeam = () => {
-    if (teamId) router.setParams({ teamId: '', intent: '' });
+    if (intent) router.setParams({ teamId: '', competitionId: '', intent: '' });
   };
-  return <PublishScreen key={`${teamId}:${intent}:${demo?.role}`} teamId={teamId || undefined}
+  return <PublishScreen key={`${teamId}:${competitionId}:${intent}:${demo?.role}`} teamId={teamId || undefined}
+    competitionId={competitionId || undefined}
     leave={() => { clearTeam(); if (router.canGoBack()) router.back(); else router.navigate('/home'); }}
     home={() => { clearTeam(); router.navigate('/home'); }}
     manage={(id) => { clearTeam(); router.navigate({ pathname: '/activity/managed-posts', params: { teamId: id } }); }}

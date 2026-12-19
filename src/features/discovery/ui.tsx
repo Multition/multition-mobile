@@ -5,12 +5,13 @@ import { ActivityIndicator, type ColorValue, Pressable, StyleSheet, Text, View }
 
 import { ApiError } from '@/lib/api';
 
-import type { Category, CompetitionSummary, RecruitmentPost } from './api';
+import type { Category, Competition, CompetitionSummary, RecruitmentPost } from './api';
 
 export const colors = {
   ink: '#14283D',
   muted: '#52636C',
   teal: '#087E78',
+  tealDark: '#065E59',
   mint: '#E7F4F1',
   surface: '#F2F5F0',
   border: '#D7E1DB',
@@ -29,7 +30,7 @@ export const categoryLabels: Record<Category, string> = {
   OTHER: 'Khác',
 };
 
-export const modes = { ONLINE: 'Online', IN_PERSON: 'Trực tiếp', HYBRID: 'Kết hợp' } as const;
+export const modes = { ONLINE: 'Trực tuyến', IN_PERSON: 'Trực tiếp', HYBRID: 'Kết hợp' } as const;
 
 const symbols = {
   home: {
@@ -67,6 +68,21 @@ const symbols = {
     android: 'chat_bubble_outline',
     web: 'chat_bubble_outline',
   },
+  calendar: {
+    ios: 'calendar',
+    android: 'event',
+    web: 'event',
+  },
+  notifications: {
+    ios: 'bell',
+    android: 'notifications_none',
+    web: 'notifications_none',
+  },
+  privacy: {
+    ios: 'shield',
+    android: 'shield',
+    web: 'shield',
+  },
   back: {
     ios: 'chevron.left',
     android: 'arrow_back_ios_new',
@@ -77,6 +93,8 @@ const symbols = {
     android: 'arrow_forward',
     web: 'arrow_forward',
   },
+  check: { ios: 'checkmark', android: 'check', web: 'check' },
+  send: { ios: 'arrow.up', android: 'arrow_upward', web: 'arrow_upward' },
   chevron: {
     ios: 'chevron.right',
     android: 'chevron_right',
@@ -191,11 +209,16 @@ export function formatDate(value: string) {
   return dateFormat.format(new Date(value));
 }
 
-export function competitionMeta(item: CompetitionSummary) {
-  const timing = item.registrationDeadlineAt && Date.parse(item.registrationDeadlineAt) <= Date.now()
-    ? 'Đã đóng đăng ký'
-    : [item.mode ? modes[item.mode] : null, item.locationLabel].filter(Boolean).join(' · ');
-  return [categoryLabels[item.category], timing].filter(Boolean).join(' · ');
+function competitionMeta(item: CompetitionSummary) {
+  return [categoryLabels[item.category], item.mode && modes[item.mode], item.locationLabel]
+    .filter(Boolean).join(' · ');
+}
+
+export function formatTeamSize({ minTeamSize: min, maxTeamSize: max }: Pick<Competition, 'minTeamSize' | 'maxTeamSize'>) {
+  if (min !== null && max !== null) return min === max ? `${min} thành viên` : `${min}–${max} thành viên`;
+  if (min !== null) return `Từ ${min} thành viên`;
+  if (max !== null) return `Tối đa ${max} thành viên`;
+  return null;
 }
 
 export function formatHours({ minHoursPerWeek: min, maxHoursPerWeek: max }: RecruitmentPost['commitment']) {
@@ -222,20 +245,29 @@ export function Cover({ url, category, size = 'row' }: {
   );
 }
 
-export function CompetitionCard({ item, onPress, hero = false }: {
+export function CompetitionCard({ item, onPress, currentTime, hero = false }: {
   item: CompetitionSummary;
   onPress: () => void;
+  currentTime: number;
   hero?: boolean;
 }) {
+  const deadline = item.registrationDeadlineAt;
+  const registrationClosed = deadline !== null && Date.parse(deadline) <= currentTime;
+
   return (
     <Pressable accessibilityRole="button" onPress={onPress}
       style={({ pressed }) => [hero ? styles.hero : styles.row, pressed && styles.pressed]}
     >
       <Cover url={item.coverImageUrl} category={item.category} size={hero ? 'banner' : 'row'} />
       <View style={hero ? styles.heroCaption : styles.rowText}>
-        <View style={hero && styles.rowText}>
+        <View style={hero ? styles.rowText : undefined}>
           <Text style={hero ? styles.heroTitle : styles.rowTitle}>{item.title}</Text>
           <Text style={styles.meta}>{competitionMeta(item)}</Text>
+          {deadline && (
+            <Text style={[styles.meta, !registrationClosed && styles.deadline]}>
+              {registrationClosed ? 'Đã đóng đăng ký' : 'Hạn đăng ký'} · {formatDate(deadline)}
+            </Text>
+          )}
         </View>
         {hero && <View style={styles.arrowBubble}><Icon name="forward" size={20} /></View>}
       </View>
@@ -294,10 +326,12 @@ export function errorMessage(error: unknown) {
   return 'Kiểm tra kết nối mạng rồi thử lại.';
 }
 
-export function QueryState({ status, error, empty, retry }: {
+export function QueryState({ status, error, empty, emptyIcon = 'search', emptyAction, retry }: {
   status: 'loading' | 'error' | 'ready';
   error?: unknown;
   empty: string;
+  emptyIcon?: keyof typeof symbols;
+  emptyAction?: { label: string; onPress: () => void };
   retry: () => void;
 }) {
   if (status === 'loading') {
@@ -311,7 +345,7 @@ export function QueryState({ status, error, empty, retry }: {
 
   return (
     <View style={styles.state} accessibilityLiveRegion="polite">
-      <View style={styles.stateIcon}><Icon name={status === 'error' ? 'error' : 'search'} color={colors.teal} /></View>
+      <View style={styles.stateIcon}><Icon name={status === 'error' ? 'error' : emptyIcon} color={colors.teal} /></View>
       <Text style={styles.stateTitle}>{status === 'error' ? 'Không tải được dữ liệu' : empty}</Text>
       {status === 'error' && (
         <>
@@ -319,6 +353,7 @@ export function QueryState({ status, error, empty, retry }: {
           <ActionButton label="Thử lại" onPress={retry} />
         </>
       )}
+      {status === 'ready' && emptyAction && <ActionButton {...emptyAction} />}
     </View>
   );
 }
@@ -436,6 +471,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.ink,
   },
+  deadline: { color: colors.teal, fontWeight: '600' },
   meta: {
     color: colors.muted,
     fontSize: 13,
@@ -464,6 +500,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 10,
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     color: colors.teal,
     fontSize: 13,
     lineHeight: 17,
@@ -504,7 +541,8 @@ const styles = StyleSheet.create({
   },
   action: {
     alignSelf: 'center',
-    minHeight: 44,
+    minHeight: 48,
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
