@@ -46,9 +46,9 @@ export function PersonalScreen({
     <View>
       <Row menu icon="people" title="Đội & bài đăng của tôi" subtitle="Quản lý tuyển thành viên" onPress={myTeams} />
       <Row menu icon="document" title="Ứng tuyển của tôi" subtitle="Theo dõi phản hồi từ các đội" onPress={myApplications} />
-      <Row menu icon="document" title="CV của tôi" onPress={manageCv} />
+      <Row menu icon="document" title="CV của tôi" subtitle="Chia sẻ theo từng đơn ứng tuyển" onPress={manageCv} />
       {admin && <Row menu icon="success" title="Duyệt cuộc thi" onPress={admin} />}
-      <Row menu title="Quyền riêng tư" onPress={privacy} />
+      <Row menu icon="privacy" title="Quyền riêng tư" onPress={privacy} />
     </View>
     {signOut && <Button label="Đăng xuất" tone="secondary" disabled={signingOut} onPress={signOut} />}
     {signOut && signOutError && <Notice error>{signOutError}</Notice>}
@@ -138,7 +138,7 @@ export function TrackedApplicationScreen({ id, back, home, openTeam }: {
     <Panel>
       <Heading>{team.name} · {role}</Heading>
       <Body>{competition.title}</Body>
-      <Text style={styles.trackingStatus}>{application.status === 'PENDING' ? 'Đang chờ' : statuses[application.status]}</Text>
+      <Text style={styles.trackingStatus}>{statuses[application.status]}</Text>
     </Panel>
     {application.closedReason && <Notice>{closedReasons[application.closedReason]}</Notice>}
     <ApplicationCvPanel application={application} own={own} cvId={cv?.id} pending={vm.pending}

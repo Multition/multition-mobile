@@ -83,7 +83,7 @@ function ListRow({ label, detail, glyph, unread, onPress }: {
 function Segments({ labels, second, select }: {
   labels: [string, string]; second: boolean; select: (second: boolean) => void;
 }) {
-  return <View style={styles.segments}>{labels.map((label, index) => {
+  return <View accessibilityRole="tablist" style={styles.segments}>{labels.map((label, index) => {
     const selected = second === (index === 1);
     return <Pressable accessibilityRole="tab" accessibilityState={{ selected }} key={index}
       onPress={() => select(index === 1)} style={[styles.segment, selected && styles.segmentActive]}>
@@ -109,7 +109,8 @@ export function NotificationsScreen({ open }: OpenTarget) {
     <Segments labels={['Tất cả', vm.unreadCount ? `Chưa đọc (${vm.unreadCount})` : 'Chưa đọc']}
       second={vm.unread} select={vm.setUnread} />
     {vm.failure && <Notice error>Chưa đánh dấu đã đọc. Hãy mở lại thông báo để thử lại.</Notice>}
-    <PageItems pages={vm.pages} empty={vm.unread ? 'Bạn đã đọc hết thông báo.' : 'Chưa có thông báo.'}>
+    <PageItems pages={vm.pages} empty={vm.unread ? 'Bạn đã đọc hết thông báo.' : 'Chưa có thông báo.'}
+      emptyIcon="notifications">
       {(item) => {
         const index = vm.pages.items.indexOf(item);
         const date = dayLabel(item.createdAt);
@@ -139,7 +140,8 @@ export function ConversationsScreen({ back, open, requests }: Back & OpenTarget 
       value={vm.search} onChangeText={vm.setSearch} /></View>
     <ListRow label="Yêu cầu trò chuyện" detail="Đã nhận và đã gửi" glyph="people" onPress={requests} />
     <Text style={styles.section}>Cuộc trò chuyện</Text>
-    <PageItems pages={vm.pages} empty={vm.search ? 'Không tìm thấy cuộc trò chuyện.' : 'Chưa có cuộc trò chuyện.'}>
+    <PageItems pages={vm.pages} empty={vm.search ? 'Không tìm thấy cuộc trò chuyện.' : 'Chưa có cuộc trò chuyện.'}
+      emptyIcon={vm.search.trim() ? 'search' : 'chat'}>
       {(item) => <ListRow key={item.id} label={conversationName(item) + (item.kind === 'TEAM' ? ' · Nhóm đội' : '')}
         detail={item.lastMessage ? `${item.lastMessage.sender.displayName} · ${item.lastMessage.text}` : 'Chưa có tin nhắn'}
         glyph={item.kind === 'TEAM' ? 'team' : 'person'} onPress={() => open({ kind: 'CONVERSATION', id: item.id })} />}
@@ -154,7 +156,7 @@ export function RequestsScreen({ back, open }: Back & OpenTarget) {
     <Guidance>Người lạ chỉ có thể gửi lời nhắn đầu tiên trước khi bạn chấp nhận.</Guidance>
     <Segments labels={['Đã nhận', 'Đã gửi']} second={vm.direction === 'SENT'}
       select={(sent) => vm.setDirection(sent ? 'SENT' : 'RECEIVED')} />
-    <PageItems pages={vm.pages} empty="Chưa có yêu cầu trò chuyện.">
+    <PageItems pages={vm.pages} empty="Chưa có yêu cầu trò chuyện." emptyIcon="people">
       {(item) => <Pressable accessibilityRole="button" key={item.id}
         onPress={() => open({ kind: 'CHAT_REQUEST', id: item.id })}>
         <Panel><Person user={vm.direction === 'SENT' ? item.recipient : item.sender} detail={item.text} />
@@ -312,7 +314,8 @@ const styles = StyleSheet.create({
   tile: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.mint },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.teal },
   segments: { flexDirection: 'row' },
-  segment: { flex: 1, paddingVertical: 12, alignItems: 'center', borderBottomWidth: 1, borderColor: colors.border },
+  segment: { flex: 1, minHeight: 48, paddingVertical: 12, alignItems: 'center', justifyContent: 'center',
+    borderBottomWidth: 1, borderColor: colors.border },
   segmentActive: { borderBottomWidth: 2, borderColor: colors.teal },
   segmentLabel: { fontWeight: '600' },
   teal: { color: colors.teal },
@@ -326,7 +329,7 @@ const styles = StyleSheet.create({
     maxHeight: 150, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, backgroundColor: colors.paper },
   chatFrame: { flex: 1, backgroundColor: colors.paper },
   chatHeader: { paddingHorizontal: 24, minHeight: 56, flexDirection: 'row', gap: 8, alignItems: 'center' },
-  iconButton: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  iconButton: { width: 48, height: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   roster: { backgroundColor: colors.surface, borderRadius: 22 },
   history: { flex: 1, backgroundColor: colors.surface },
   historyContent: { paddingHorizontal: 24, paddingVertical: 20 },

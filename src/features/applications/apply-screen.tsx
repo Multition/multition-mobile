@@ -69,12 +69,12 @@ export function ApplyScreen({ postId, draft, back, home, myApplications, openApp
   const summary = `${post.role} · ${post.competition.title}`;
   const staleCv = !!vm.cvId && !selectedCv;
   const cvPanel = <Panel>
-    <Label>CV đính kèm</Label>
+    <Label>CV đính kèm (tùy chọn)</Label>
     {currentCv ? <Pressable accessibilityRole="checkbox" accessibilityLabel="Chia sẻ CV cho đơn này"
       accessibilityState={{ checked: selectedCv, disabled: vm.pending }} disabled={vm.pending}
-      onPress={() => vm.setCvId(selectedCv ? null : currentCv.id)}>
+      style={styles.cvChoice} onPress={() => vm.setCvId(selectedCv ? null : currentCv.id)}>
       <Body>{selectedCv ? `☑ ${currentCv.fileName}` : '☐  Chọn chia sẻ CV cho đơn này'}</Body>
-    </Pressable> : <Body>Chưa chia sẻ CV cho đơn này.</Body>}
+    </Pressable> : <Body>Bạn vẫn có thể gửi đơn khi chưa tải CV lên.</Body>}
     {staleCv && <Button label="Bỏ chọn CV đã thay đổi" tone="secondary" onPress={() => vm.setCvId(null)} />}
   </Panel>;
   if (!showForm) {
@@ -89,7 +89,7 @@ export function ApplyScreen({ postId, draft, back, home, myApplications, openApp
 
   const length = [...vm.message].length;
   const invalidDraft = staleCv || length > 1000;
-  return <><Page title="Ứng tuyển" back={back}
+  return <><Page title="Ứng tuyển" back={back} keyboard
     footer={<Button label={vm.pending ? 'Đang gửi…' : 'Gửi đơn ứng tuyển'} onPress={() => void vm.submit()}
       disabled={invalidDraft || vm.pending || !!saved} />}>
     <Panel>
@@ -112,6 +112,7 @@ export function ApplyScreen({ postId, draft, back, home, myApplications, openApp
 }
 
 const styles = StyleSheet.create({
+  cvChoice: { minHeight: 48, justifyContent: 'center' },
   input: {
     minHeight: 64, backgroundColor: colors.paper, borderWidth: 1, borderColor: palette.outline,
     borderRadius: 12, padding: 11, color: palette.ink, fontSize: 14, textAlignVertical: 'top', marginTop: -8,
