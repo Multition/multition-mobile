@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { ApplicationProviders } from '@/features/applications/source';
 import { AuthProvider, useAuth } from '@/features/auth/auth-provider';
@@ -38,10 +39,12 @@ function SessionLayout() {
 
 function RootLayout() {
   return (
-    <AuthProvider>
-      <StatusBar style="dark" />
-      <SessionLayout />
-    </AuthProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <StatusBar style="dark" />
+        <SessionLayout />
+      </AuthProvider>
+    </GestureHandlerRootView>
   );
 }
 

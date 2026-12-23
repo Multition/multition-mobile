@@ -1,24 +1,34 @@
 import { uuid } from 'expo-modules-core';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 
 import { PostApplicationActions } from '@/features/applications/activity-screens';
 
 import { CompetitionScreen, RecruitmentScreen } from './detail-screens';
 
-type DiscoveryTab = 'home' | 'search';
+export type DiscoveryStackName = 'home' | 'search' | 'activity' | 'notifications';
+
+export const applyScreenOptions = {
+  presentation: 'transparentModal',
+  animation: 'fade',
+  contentStyle: { backgroundColor: 'transparent' },
+} as const;
 
 export function DiscoveryStack() {
   return <Stack initialRouteName="index" screenOptions={{ headerShown: false }}>
-    <Stack.Screen name="apply" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
+    <Stack.Screen name="apply" options={applyScreenOptions} />
   </Stack>;
 }
 
-export function useDiscoveryNavigation(tab: DiscoveryTab) {
+export function useDiscoveryNavigation(tab: DiscoveryStackName) {
   const router = useRouter();
+  const stack = useNavigation();
   const tabPath = `/${tab}` as const;
 
   return {
-    goBack: () => router.canGoBack() ? router.back() : router.replace(tabPath),
+    goBack: () => {
+      if ((stack.getState()?.index ?? 0) > 0) stack.goBack();
+      else router.replace(tabPath);
+    },
     openCompetition: (competitionId: string) => router.push({
       pathname: `${tabPath}/competitions`,
       params: { competitionId },
@@ -30,29 +40,31 @@ export function useDiscoveryNavigation(tab: DiscoveryTab) {
   };
 }
 
-export function CompetitionRoute({ tab }: { tab: DiscoveryTab }) {
-  const { competitionId, fromNotifications } = useLocalSearchParams();
+export function CompetitionRoute({ tab }: { tab: DiscoveryStackName }) {
+  const { competitionId } = useLocalSearchParams();
   const { goBack, openPost } = useDiscoveryNavigation(tab);
   const id = typeof competitionId === 'string' ? competitionId : undefined;
 
   const router = useRouter();
-  return <CompetitionScreen id={id} goBack={fromNotifications === '1' ? () => router.dismissTo('/notifications') : goBack}
+  return <CompetitionScreen id={id} goBack={goBack}
     openPost={openPost} publish={(competitionId) => router.navigate({
       pathname: '/publish', params: { competitionId, teamId: '', intent: uuid.v4() },
     })} />;
 }
 
-export function RecruitmentRoute({ tab }: { tab: DiscoveryTab }) {
-  const { postId, fromNotifications } = useLocalSearchParams();
+export function RecruitmentRoute({ tab }: { tab: DiscoveryStackName }) {
+  const { postId } = useLocalSearchParams();
   const router = useRouter();
   const { goBack } = useDiscoveryNavigation(tab);
   const id = typeof postId === 'string' ? postId : undefined;
 
-  return <RecruitmentScreen id={id} goBack={fromNotifications === '1' ? () => router.dismissTo('/notifications') : goBack}
+  return <RecruitmentScreen id={id} goBack={goBack}
     requestChat={(recipientId, postId) => router.push({ pathname: '/messaging/opening', params: { recipientId, postId } })}
     apply={(postId) => router.push({ pathname: `/${tab}/apply`, params: { postId } })}
     applicationActions={(applicationId, verificationPending) => <PostApplicationActions key={applicationId}
       applicationId={applicationId} openApplication={(id) => router.navigate({
-        pathname: verificationPending ? '/activity/tracked-application' : '/activity/application', params: { id },
+        pathname: verificationPending ? '/activity/tracked-application'
+          : tab === 'notifications' ? '/notifications/application' : '/activity/application',
+        params: { id },
       })} />} />;
 }

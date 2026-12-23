@@ -198,7 +198,7 @@ export function ConfirmSheet({ action, cancel, pending }: {
   return (
     <Modal visible transparent animationType="fade" onRequestClose={pending ? undefined : cancel}>
       <Dialog title={action.title} detail={action.detail} icon={action.icon} danger={action.danger}>
-        <Button label={action.label} onPress={action.run} tone={action.danger ? 'danger' : 'primary'}
+        <Button label={pending ? 'Đang xử lý…' : action.label} onPress={action.run} tone={action.danger ? 'danger' : 'primary'}
           disabled={pending || action.disabled} />
         <Button label="Hủy" onPress={cancel} tone="plain" disabled={pending} />
       </Dialog>

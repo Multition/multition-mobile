@@ -14,7 +14,7 @@ export function AdminReviewRoute() {
     else router.replace('/activity/admin');
   };
   return <ReviewScreen key={String(id)} id={typeof id === 'string' ? id : ''} back={back}
-    openPost={(postId) => router.push({ pathname: '/search/recruitment-posts', params: { postId } })}
-    openCompetition={(competitionId) => router.push({ pathname: '/search/competitions', params: { competitionId } })}
+    openPost={(postId) => router.push({ pathname: '/activity/recruitment-posts', params: { postId } })}
+    openCompetition={(competitionId) => router.push({ pathname: '/activity/competitions', params: { competitionId } })}
     openReview={(reviewId) => router.push({ pathname: '/activity/admin-review', params: { id: reviewId } })} />;
 }

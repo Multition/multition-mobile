@@ -19,6 +19,8 @@ registerHooks({
 const { createApplicationsApi } = await import('../src/features/applications/api.ts');
 const { createApplicationsMock, mockApplicant, mockCaptain } = await import('../src/features/applications/mock.ts');
 const { mockRecruitmentPosts } = await import('../src/features/discovery/mock.ts');
+const { sendMessageWithConfirmation } = await import('../src/features/messaging/api.ts');
+const { ApiError } = await import('../src/lib/api.ts');
 const [nova, , spark, studio] = mockRecruitmentPosts;
 const signal = new AbortController().signal;
 
@@ -232,13 +234,16 @@ test('HTTP recruitment writes send MVP methods, captain scope and the publicatio
   assert.equal(expected.length, 0);
 });
 
-test('chat request replay, recipient decision and message retry preserve one opening and one notification', async (t) => {
+test('chat request replay, recipient decision and message retry preserve one opening and unread conversation', async (t) => {
   const { store, applicant, captain } = setup(t);
   const opening = { recipientId: mockCaptain.id, recruitmentPostId: nova.id, text: 'Chào đội Nova!' };
   const openingKey = randomUUID();
   store.loseNextResponse();
   await assert.rejects(applicant.sendChatRequest(opening, openingKey), TypeError);
   const request = await applicant.sendChatRequest(opening, openingKey);
+  assert((await captain.unreadMessaging(signal)).requestIds.includes(request.id));
+  await captain.readChatRequest(request.id);
+  assert(!(await captain.unreadMessaging(signal)).requestIds.includes(request.id));
   assert.equal((await captain.chatRequests('RECEIVED', undefined, signal)).items.filter((item) => item.id === request.id).length, 1);
   await assert.rejects(applicant.decideChatRequest(request.id, 'ACCEPT'), { status: 403 });
   await assert.rejects(captain.sendChatRequest({ recipientId: mockApplicant.id, text: 'Chào bạn!' }, randomUUID()), {
@@ -250,39 +255,56 @@ test('chat request replay, recipient decision and message retry preserve one ope
   assert.deepEqual((await captain.messages(conversationId, undefined, signal)).items.map((message) => message.text), [opening.text]);
   const key = randomUUID();
   const payload = { text: 'Hẹn cả đội tối nay.' };
+  const sendMessage = t.mock.fn(applicant.sendMessage);
   store.loseNextResponse();
-  await assert.rejects(applicant.sendMessage(conversationId, payload, key), TypeError);
-  const message = await applicant.sendMessage(conversationId, payload, key);
+  const message = await sendMessageWithConfirmation({ sendMessage }, conversationId, payload.text, key, () => true);
+  assert.deepEqual(sendMessage.mock.calls.map(({ arguments: args }) => args),
+    [[conversationId, payload, key], [conversationId, payload, key]]);
   assert.equal((await captain.messages(conversationId, undefined, signal)).items.filter((item) => item.id === message.id).length, 1);
-  const before = await captain.notifications(true, undefined, signal);
-  const [notification] = before.items.filter((item) => item.type === 'MESSAGE_RECEIVED');
-  assert.equal(before.items.filter((item) => item.type === 'MESSAGE_RECEIVED').length, 1);
-  assert.deepEqual(notification.target, { kind: 'CONVERSATION', id: conversationId });
-  await assert.rejects(applicant.markRead(notification.id), { status: 404 });
-  const marked = await captain.markRead(notification.id);
-  assert(marked.readAt);
-  assert.equal((await captain.markRead(notification.id)).readAt, marked.readAt);
-  assert.equal((await captain.notifications(true, undefined, signal)).unreadCount, before.unreadCount - 1);
+  assert((await captain.unreadMessaging(signal)).conversationIds.includes(conversationId));
+  assert(!(await captain.notifications(true, undefined, signal)).items.some((item) => item.type === 'MESSAGE_RECEIVED'));
+  await captain.readConversation(conversationId, message.id);
+  assert(!(await captain.unreadMessaging(signal)).conversationIds.includes(conversationId));
 });
 
-test('notification remains readable after roster revocation while conversation and writes return 404', async (t) => {
+test('chat retries a transient failure only once while active and respects Retry-After', async (t) => {
+  const cases = [
+    { cause: new TypeError('Offline'), active: true, calls: 2 },
+    { cause: new TypeError('Offline'), active: false, calls: 1 },
+    { cause: new ApiError(503, undefined, undefined, undefined, Date.now() + 10_000), active: true, calls: 1 },
+    { cause: new ApiError(429), active: true, calls: 1 },
+    { cause: new ApiError(404), active: true, calls: 1 },
+  ];
+  for (const { cause, active, calls } of cases) {
+    const sendMessage = t.mock.fn(async () => { throw cause; });
+    await assert.rejects(sendMessageWithConfirmation({ sendMessage }, 'conversation', 'Test', randomUUID(),
+      () => active), (error) => error === cause);
+    assert.equal(sendMessage.mock.callCount(), calls);
+  }
+});
+
+test('removal clears the inaccessible chat badge and creates a dismissible application notification', async (t) => {
   const { applicant, captain } = setup(t);
   const application = await applicant.submit(nova.id, {}, randomUUID());
   await captain.decide(application.id, 'ACCEPT');
   const team = await applicant.team(nova.team.id, signal);
   const id = team.conversationId;
   await captain.sendMessage(id, { text: 'Lịch họp mới.' }, randomUUID());
+  assert((await applicant.unreadMessaging(signal)).conversationIds.includes(id));
+  await captain.removeMember(team.team.id, team.membership.id);
+  assert(!(await applicant.unreadMessaging(signal)).conversationIds.includes(id));
   const { items } = await applicant.notifications(true, undefined, signal);
-  const event = items.find((item) => item.type === 'MESSAGE_RECEIVED');
-  assert.equal(event.target.id, id);
-  await applicant.removeMember(team.team.id, team.membership.id);
-  assert((await applicant.markRead(event.id)).readAt);
+  const event = items.find((item) => item.type === 'TEAM_MEMBER_REMOVED');
+  assert.deepEqual(event.target, { kind: 'APPLICATION', id: application.id });
+  assert((await applicant.application(application.id, signal)).membershipEndedAt);
+  await applicant.deleteNotification(event.id);
+  assert(!(await applicant.notifications(false, undefined, signal)).items.some((item) => item.id === event.id));
   await assert.rejects(applicant.conversation(id, signal), { status: 404 });
   await assert.rejects(applicant.messages(id, undefined, signal), { status: 404 });
   await assert.rejects(applicant.sendMessage(id, { text: 'Tin nhắn muộn' }, randomUUID()), { status: 404 });
 });
 
-test('chat HTTP serializes endpoint parameters, decisions, retries and notification PATCH', async (t) => {
+test('chat HTTP serializes decisions, retries, unread state and inbox removal', async (t) => {
   const token = 'chat-fixture-token';
   const key = randomUUID();
   const id = 'id/100';
@@ -293,13 +315,17 @@ test('chat HTTP serializes endpoint parameters, decisions, retries and notificat
     ['POST', '/v1/chat-requests', input, key],
     ['GET', '/v1/chat-requests/id%2F100', undefined, null],
     ['POST', '/v1/chat-requests/id%2F100/decision', { decision: 'BLOCK' }, null],
+    ['PATCH', '/v1/chat-requests/id%2F100/read', undefined, null],
     ['GET', '/v1/conversations', undefined, null],
+    ['GET', '/v1/conversations/unread', undefined, null],
     ['GET', '/v1/conversations/id%2F100', undefined, null],
     ['GET', '/v1/conversations/id%2F100/messages?cursor=next', undefined, null],
     ['POST', '/v1/conversations/id%2F100/messages', message, key],
+    ['PATCH', '/v1/conversations/id%2F100/read', { messageId: id }, null],
     ['POST', '/v1/conversations/id%2F100/messages', message, key],
     ['GET', '/v1/notifications?unreadOnly=true', undefined, null],
     ['PATCH', '/v1/notifications/id%2F100', { read: true }, null],
+    ['DELETE', '/v1/notifications/id%2F100', undefined, null],
   ];
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const request = new Request(url, init);
@@ -317,13 +343,17 @@ test('chat HTTP serializes endpoint parameters, decisions, retries and notificat
   await api.sendChatRequest(input, key);
   await api.chatRequest(id, signal);
   await api.decideChatRequest(id, 'BLOCK');
+  await api.readChatRequest(id);
   await api.conversations(undefined, signal);
+  await api.unreadMessaging(signal);
   await api.conversation(id, signal);
   await api.messages(id, 'next', signal);
   await api.sendMessage(id, message, key);
+  await api.readConversation(id, id);
   await api.sendMessage(id, message, key);
   await api.notifications(true, undefined, signal);
   await api.markRead(id);
+  await api.deleteNotification(id);
   assert.equal(expected.length, 0);
 });
 

@@ -16,8 +16,8 @@ function requireId(id: string | undefined) {
   return id;
 }
 
-function useFocusedResource<T>(load: (signal: AbortSignal) => Promise<T>) {
-  const query = useResource(load);
+function useFocusedResource<T>(load: (signal: AbortSignal) => Promise<T>, retainOnRefresh = false) {
+  const query = useResource(load, retainOnRefresh);
   useRefreshOnFocus(query.retry);
   return query;
 }
@@ -206,13 +206,13 @@ export function useApplicationViewModel(id: string | undefined) {
         throw error;
       }
     };
-    const team = !own || application.status === 'ACCEPTED' ? await readMembership() : null;
+    const team = !own || (application.status === 'ACCEPTED' && !application.membershipEndedAt) ? await readMembership() : null;
     const canReview = !own && team?.membership.role === 'CAPTAIN';
     const post = canReview && application.status === 'PENDING'
       ? await discovery.getPost(application.post.id, signal) : null;
     return { application, me, own, team, canReview, post };
   }, [api, discovery, id]);
-  const details = useFocusedResource(load);
+  const details = useFocusedResource(load, true);
   const operation = useOperation(details.retry);
   const [unconfirmedDecision, setUnconfirmedDecision] = useState<Decision>();
   const [demoCv, setDemoCv] = useState(false);

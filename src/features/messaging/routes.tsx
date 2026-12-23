@@ -1,4 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback } from 'react';
 
 import { useApplicationsSource } from '@/features/applications/source';
 
@@ -19,10 +20,10 @@ function useMessagingNavigation() {
       switch (kind) {
         case 'CHAT_REQUEST': router.push({ pathname: '/messaging/request', params: { id } }); break;
         case 'CONVERSATION': router.push({ pathname: '/messaging/conversation', params: { id } }); break;
-        case 'APPLICATION': router.push({ pathname: '/activity/application', params: { id, fromNotifications: '1' } }); break;
-        case 'RECRUITMENT_POST': router.push({ pathname: '/search/recruitment-posts', params: { postId: id, fromNotifications: '1' } }); break;
-        case 'COMPETITION': router.push({ pathname: '/search/competitions', params: { competitionId: id, fromNotifications: '1' } }); break;
-        case 'TEAM': router.push({ pathname: '/activity/team', params: { id, fromNotifications: '1' } }); break;
+        case 'APPLICATION': router.push({ pathname: '/notifications/application', params: { id } }); break;
+        case 'RECRUITMENT_POST': router.push({ pathname: '/notifications/recruitment-posts', params: { postId: id } }); break;
+        case 'COMPETITION': router.push({ pathname: '/notifications/competitions', params: { competitionId: id } }); break;
+        case 'TEAM': router.push({ pathname: '/notifications/team', params: { id } }); break;
       }
     },
   };
@@ -52,7 +53,12 @@ export function RequestsRoute() {
 export function RequestRoute() {
   const id = single(useLocalSearchParams().id);
   const { demo } = useApplicationsSource();
-  return <RequestScreen key={`${id}:${demo?.role}`} id={id} {...useMessagingNavigation()} />;
+  const router = useRouter();
+  const { back } = useMessagingNavigation();
+  const openConversation = useCallback((target: Target) => router.replace({
+    pathname: '/messaging/conversation', params: { id: target.id },
+  }), [router]);
+  return <RequestScreen key={`${id}:${demo?.role}`} id={id} back={back} open={openConversation} />;
 }
 
 export function OpeningRoute() {
@@ -78,5 +84,5 @@ export function ConversationRoute() {
   const { back } = useMessagingNavigation();
   return <ConversationScreen key={`${id}:${teamId}:${demo?.role}`} id={id} teamId={teamId} back={back}
     openTeam={(id) => router.push({ pathname: '/activity/team', params: { id, fromChat: '1' } })}
-    notifications={() => router.dismissTo('/notifications')} home={() => router.dismissTo('/home')} />;
+    notifications={() => router.navigate('/notifications')} home={() => router.navigate('/home')} />;
 }

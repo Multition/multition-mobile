@@ -51,6 +51,7 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
   const conversations = new Map<string, string>();
   const removed = new Map<string, { teamId: string; userId: string }>();
   const applications: Application[] = [];
+  const applicationByMembership = new Map<string, Application>();
   const profiles = new Map<string, Profile>();
   const cvs = new Map<string, NonNullable<Me['cv']>>(newApplicant ? [] : [[mockApplicant.id, cv]]);
   const cvFiles = new Map<string, string>();
@@ -103,7 +104,7 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
     const application: Application = {
       id: id(), post: { id: postId, role, team, competition }, applicant,
       message: input.message?.trim() || null, status: 'PENDING', closedReason: null,
-      cvShared: !!input.cvId, canDownloadCv: false, createdAt, resolvedAt: null,
+      cvShared: !!input.cvId, canDownloadCv: false, createdAt, resolvedAt: null, membershipEndedAt: null,
     };
     applications.unshift(application);
     messaging.notify(post.captain.id, 'APPLICATION_SUBMITTED', { kind: 'APPLICATION', id: application.id }, applicant);
@@ -161,8 +162,13 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
       confirmedMemberCount: members.get(post.team.id)?.length ?? 0 };
   }
 
+  function blockingApplication(postId: string, userId: string) {
+    return applications.find((item) => item.post.id === postId && item.applicant.id === userId &&
+      !item.membershipEndedAt && item.closedReason !== 'ALREADY_IN_TEAM');
+  }
+
   function viewPost(post: PostDetail, userId: string): PostDetail {
-    const application = applications.find((item) => item.post.id === post.id && item.applicant.id === userId);
+    const application = blockingApplication(post.id, userId);
     const applyBlockedReason = application ? 'APPLICATION_EXISTS'
       : inCompetition(post.competition.id, userId) ? 'ALREADY_IN_TEAM'
       : post.status !== 'OPEN' ? 'POST_NOT_OPEN' : null;
@@ -296,7 +302,7 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
           if (previous.input.message !== input.message || previous.input.cvId !== input.cvId) conflict('IDEMPOTENCY_KEY_REUSED');
           return shared(applicationById(previous.applicationId, userId));
         }
-        const old = applications.find((item) => own(item) && item.post.id === postId);
+        const old = blockingApplication(postId, userId);
         if (old) throw new ApiError(409, 'APPLICATION_EXISTS', undefined, { kind: 'APPLICATION', id: old.id });
         if (inCompetition(post.competition.id, userId)) conflict('ALREADY_IN_TEAM');
         if (post.status !== 'OPEN') conflict('POST_NOT_OPEN');
@@ -325,7 +331,9 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
           if (post.status !== 'OPEN' || post.slotsRemaining < 1) conflict('POST_NOT_OPEN');
           if (post.confirmedMemberCount >= post.targetTeamSize) conflict('TEAM_CAPACITY_EXCEEDED');
           if (inCompetition(post.competition.id, application.applicant.id)) conflict('ALREADY_IN_TEAM');
-          members.get(post.team.id)?.push({ id: id(), user: application.applicant, role: 'MEMBER',
+          const membershipId = id();
+          applicationByMembership.set(membershipId, application);
+          members.get(post.team.id)?.push({ id: membershipId, user: application.applicant, role: 'MEMBER',
             recruitedRole: post.role, joinedAt: new Date().toISOString() });
         }
         update(application, next);
@@ -465,6 +473,13 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
         if (target.user.id !== userId && team.membership.role !== 'CAPTAIN') return forbidden();
         members.set(teamId, team.members.filter((member) => member.id !== membershipId));
         removed.set(membershipId, { teamId, userId: target.user.id });
+        const application = applicationByMembership.get(membershipId);
+        if (application) {
+          application.membershipEndedAt = new Date().toISOString();
+          if (target.user.id !== userId) {
+            messaging.notify(target.user.id, 'TEAM_MEMBER_REMOVED', { kind: 'APPLICATION', id: application.id }, user);
+          }
+        }
       },
     };
   }

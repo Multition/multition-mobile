@@ -1,6 +1,6 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useNavigation } from 'expo-router';
 import { uuid } from 'expo-modules-core';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { useApplicationsSource } from '@/features/applications/source';
@@ -9,7 +9,10 @@ import { usePages, useRefreshOnFocus, useResource } from '@/features/discovery/q
 import { useDiscoveryApi } from '@/features/discovery/source';
 import { ApiError } from '@/lib/api';
 
-import type { Conversation, Decision, Direction, InboxNotification, Message, MessagingApi, Opening, Target } from './api';
+import {
+  sendMessageWithConfirmation, type Conversation, type Decision, type Direction, type InboxNotification, type Message,
+  type MessagingApi, type Opening, type Target,
+} from './api';
 import { mergeMessages, syncHistory } from './history';
 
 export function unavailable(error: unknown) {
@@ -21,15 +24,38 @@ export function requireId(id?: string) {
   return id;
 }
 
+function usePollWhileFocused(refresh: () => void, enabled: boolean, interval: number) {
+  useFocusEffect(useCallback(() => {
+    if (!enabled) return;
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') refresh();
+    }, interval);
+    return () => clearInterval(timer);
+  }, [enabled, interval, refresh]));
+}
+
+const emptyUnread = { conversationIds: [], requestIds: [] };
+
+export function useMessagingUnread() {
+  const { api } = useApplicationsSource();
+  const load = useCallback((signal: AbortSignal) => api.unreadMessaging(signal), [api]);
+  const query = useResource(load, true);
+  useRefreshOnFocus(query.retry);
+  usePollWhileFocused(query.retry, true, 10_000);
+  return query.result.status === 'ready' ? query.result.data : emptyUnread;
+}
+
 export function useConversationsViewModel() {
   const { api } = useApplicationsSource();
   const [search, setSearch] = useState('');
   const load = useCallback((cursor: string | undefined, signal: AbortSignal) => api.conversations(cursor, signal), [api]);
-  const pages = usePages(load);
+  const pages = usePages(load, true);
   useRefreshOnFocus(pages.retry);
+  usePollWhileFocused(pages.retry, true, 10_000);
+  const unread = useMessagingUnread();
   const term = search.trim().toLocaleLowerCase('vi');
   const items = pages.items.filter((item) => conversationName(item).toLocaleLowerCase('vi').includes(term));
-  return { pages: { ...pages, items }, search, setSearch };
+  return { pages: { ...pages, items }, search, setSearch, unread };
 }
 
 export function conversationName(item: Conversation) {
@@ -41,9 +67,10 @@ export function useRequestsViewModel() {
   const [direction, setDirection] = useState<NonNullable<Direction>>('RECEIVED');
   const load = useCallback((cursor: string | undefined, signal: AbortSignal) => api.chatRequests(direction, cursor, signal),
     [api, direction]);
-  const pages = usePages(load);
+  const pages = usePages(load, true);
   useRefreshOnFocus(pages.retry);
-  return { pages, direction, setDirection };
+  const unread = useMessagingUnread();
+  return { pages, direction, setDirection, unread };
 }
 
 export function useRequestViewModel(id?: string) {
@@ -52,8 +79,14 @@ export function useRequestViewModel(id?: string) {
     const [request, me] = await Promise.all([api.chatRequest(requireId(id), signal), api.me(signal)]);
     return { request, received: request.recipient.id === me.userId };
   }, [api, id]);
-  const query = useResource(load);
+  const query = useResource(load, true);
   useRefreshOnFocus(query.retry);
+  const ready = query.result.status === 'ready' ? query.result.data : undefined;
+  const receivedId = ready?.received && ready.request.status === 'PENDING' ? ready.request.id : undefined;
+  usePollWhileFocused(query.retry, ready?.request.status === 'PENDING', 5_000);
+  useEffect(() => {
+    if (receivedId) void api.readChatRequest(receivedId).catch(() => undefined);
+  }, [api, receivedId]);
   const operation = useOperation();
   async function decide(decision: Decision) {
     const result = await operation.run(() => api.decideChatRequest(requireId(id), decision));
@@ -67,34 +100,42 @@ export function useRequestViewModel(id?: string) {
   return { query, decide, ...operation };
 }
 
-function useSend<TInput, T>(send: (input: TInput, key: string) => Promise<T>, refresh: () => void) {
+function limitMessage(value: string) {
+  return value.length <= 2000 ? value : Array.from(value).slice(0, 2000).join('');
+}
+
+const sendRetryWindowMs = 86_400_000;
+
+function useSend<TInput, T>(send: (input: TInput, key: string, startedAt: number) => Promise<T>, refresh: () => void) {
   const [text, setDraft] = useState('');
   const [retrying, setRetrying] = useState(false);
   const [expired, setExpired] = useState(false);
-  const attempt = useRef<{ key: string; input: TInput; startedAt: number } | null>(null);
+  const attempt = useRef<{ key: string; input: TInput; draft: string; startedAt: number } | null>(null);
   const operation = useOperation();
-  function reset() {
+  function reset(sentDraft?: string) {
     attempt.current = null;
     setRetrying(false);
-    setDraft('');
+    setDraft((current) => sentDraft === undefined || current === sentDraft ? '' : current);
     setExpired(false);
     operation.clearError();
   }
-  async function submit(makeInput: (trimmed: string) => TInput) {
-    if (!text.trim() || operation.pending) return;
-    if (attempt.current && Date.now() - attempt.current.startedAt >= 86_400_000) {
+  async function submit(makeInput: (trimmed: string) => TInput, value = text) {
+    const draft = limitMessage(value);
+    const trimmed = draft.trim();
+    if (!trimmed || operation.pending) return;
+    if (attempt.current && Date.now() - attempt.current.startedAt >= sendRetryWindowMs) {
       reset();
       setExpired(true);
       refresh();
       return;
     }
     setExpired(false);
-    const request = attempt.current ?? { key: uuid.v4(), input: makeInput(text.trim()), startedAt: Date.now() };
+    const request = attempt.current ?? { key: uuid.v4(), input: makeInput(trimmed), draft, startedAt: Date.now() };
     attempt.current = request;
-    const result = await operation.run(() => send(request.input, request.key));
+    const result = await operation.run(() => send(request.input, request.key, request.startedAt));
     if (!result) return;
     if ('data' in result) {
-      reset();
+      reset(request.draft);
     } else if (uncertain(result.cause)) {
       setRetrying(true);
     } else {
@@ -103,7 +144,7 @@ function useSend<TInput, T>(send: (input: TInput, key: string) => Promise<T>, re
     }
     return result;
   }
-  const setText = (value: string) => setDraft(value.length <= 2000 ? value : Array.from(value).slice(0, 2000).join(''));
+  const setText = (value: string) => setDraft(limitMessage(value));
   return { text, setText, retrying, pending: operation.pending, failure: operation.failure, expired, submit, reset };
 }
 
@@ -126,7 +167,8 @@ export function useOpeningViewModel(recipientId?: string, recruitmentPostId?: st
   async function submit(): Promise<Target | undefined> {
     const result = await send.submit((text) => ({ recipientId: requireId(recipientId), recruitmentPostId, text }));
     if (!result) return;
-    if ('data' in result) return { kind: 'CHAT_REQUEST', id: result.data.id };
+    if ('data' in result) return result.data.conversationId
+      ? { kind: 'CONVERSATION', id: result.data.conversationId } : { kind: 'CHAT_REQUEST', id: result.data.id };
     const error = result.cause;
     if (error instanceof ApiError && ['CHAT_REQUEST_PENDING', 'DIRECT_CONVERSATION_EXISTS'].includes(error.code ?? '')) {
       return error.resource;
@@ -140,8 +182,10 @@ type Chat = { userId: string; conversation: Conversation; history: History; sent
 
 export function useConversationViewModel(conversationId?: string, teamId?: string) {
   const { api, demo } = useApplicationsSource();
+  const navigation = useNavigation();
   const saved = useRef<Chat | undefined>(undefined);
   const request = useRef<AbortController | null>(null);
+  const readThrough = useRef<string | undefined>(undefined);
   const [chat, setChat] = useState<Chat>();
   const [failure, setFailure] = useState<{ cause: unknown }>();
   const [olderLoading, setOlderLoading] = useState(false);
@@ -185,6 +229,13 @@ export function useConversationViewModel(conversationId?: string, teamId?: strin
       setChat(next);
       setBlocked(false);
       setFailure(undefined);
+      const latest = history.items[0];
+      if (!older && latest && readThrough.current !== latest.id) {
+        readThrough.current = latest.id;
+        void api.readConversation(id, latest.id).catch(() => {
+          if (readThrough.current === latest.id) readThrough.current = undefined;
+        });
+      }
     } catch (cause) {
       if (signal.aborted) return;
       if (unavailable(cause)) {
@@ -219,11 +270,14 @@ export function useConversationViewModel(conversationId?: string, teamId?: strin
     };
   }, [load]));
 
-  const send = useSend((text: string, key) =>
-    api.sendMessage(requireId(saved.current?.conversation.id), { text }, key), load);
-  async function submit() {
+  const send = useSend((text: string, key, startedAt) => sendMessageWithConfirmation(
+    api, requireId(saved.current?.conversation.id), text, key,
+    () => navigation.isFocused() && (AppState.currentState == null || AppState.currentState === 'active') &&
+      Date.now() - startedAt < sendRetryWindowMs,
+  ), load);
+  async function submit(draft?: string) {
     if (!saved.current || blocked) return;
-    const result = await send.submit((text) => text);
+    const result = await send.submit((text) => text, draft);
     if (!result) return;
     if ('cause' in result) {
       if (unavailable(result.cause)) {
@@ -252,12 +306,12 @@ export function useNotificationsViewModel() {
   const [unread, setUnread] = useState(false);
   const load = useCallback((cursor: string | undefined, signal: AbortSignal) =>
     api.notifications(unread, cursor, signal), [api, unread]);
-  const pages = usePages<InboxNotification, Awaited<ReturnType<MessagingApi['notifications']>>>(load);
+  const pages = usePages<InboxNotification, Awaited<ReturnType<MessagingApi['notifications']>>>(load, true);
   useRefreshOnFocus(pages.retry);
   const operation = useOperation(pages.retry);
   async function markRead(item: InboxNotification) {
     if (!item.readAt) await operation.run(() => api.markRead(item.id));
   }
-  return { pages, unread, setUnread, markRead, ...operation,
+  return { pages, unread, setUnread, markRead, remove: (id: string) => operation.run(() => api.deleteNotification(id)), ...operation,
     unreadCount: pages.result.status === 'ready' ? pages.result.data.unreadCount : undefined };
 }

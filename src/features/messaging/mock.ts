@@ -27,10 +27,14 @@ export function createMessagingMock(id: () => string, teams: () => DemoTeam[], u
   const messages = new Map<string, Message[]>();
   const decisions = new Map<string, { decision: Decision; date: number }>();
   const inbox = new Map<string, InboxNotification[]>();
+  const dismissed = new Set<string>();
+  const notificationMessageIds = new Map<string, string>();
   const sent = new Map<string, { payload: string; id: string; at: number }>();
 
-  function notify(userId: string, type: InboxNotification['type'], target: Target, actor: User | null) {
-    inbox.set(userId, [{ id: id(), type, target, actor, createdAt: now(), readAt: null }, ...inbox.get(userId) ?? []]);
+  function notify(userId: string, type: InboxNotification['type'], target: Target, actor: User | null, messageId?: string) {
+    const notificationId = id();
+    inbox.set(userId, [{ id: notificationId, type, target, actor, createdAt: now(), readAt: null }, ...inbox.get(userId) ?? []]);
+    if (messageId) notificationMessageIds.set(notificationId, messageId);
   }
 
   function visibleRequest(requestId: string, user: User) {
@@ -80,15 +84,35 @@ export function createMessagingMock(id: () => string, teams: () => DemoTeam[], u
   }
 
   function apiFor(user: User): MessagingApi {
+    const conversationIds = () => [
+      ...teams().filter((team) => team.members.some((member) => member.id === user.id)).map((team) => team.conversationId),
+      ...requests.filter((item) => visiblePair(item, user)).flatMap((item) => item.conversationId ?? []),
+    ];
     return {
       async conversations(cursor) {
-        const ids = [
-          ...teams().filter((team) => team.members.some((member) => member.id === user.id)).map((team) => team.conversationId),
-          ...requests.filter((item) => visiblePair(item, user)).flatMap((item) => item.conversationId ?? []),
-        ];
-        return page(ids.map((value) => summary(value, user)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), cursor);
+        return page(conversationIds().map((value) => summary(value, user)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), cursor);
       },
       async conversation(conversationId) { return summary(conversationId, user); },
+      async unreadMessaging() {
+        const unread = inbox.get(user.id)?.filter((item) => !item.readAt) ?? [];
+        const accessible = new Set(conversationIds());
+        const pending = new Set(requests.filter((item) => item.status === 'PENDING' && item.recipient.id === user.id).map((item) => item.id));
+        return {
+          conversationIds: [...new Set(unread.filter((item) => item.type === 'MESSAGE_RECEIVED' && accessible.has(item.target.id))
+            .map((item) => item.target.id))],
+          requestIds: unread.filter((item) => item.type === 'CHAT_REQUEST_RECEIVED' && pending.has(item.target.id)).map((item) => item.target.id),
+        };
+      },
+      async readConversation(conversationId, messageId) {
+        visibleConversation(conversationId, user);
+        const history = messages.get(conversationId) ?? [];
+        const through = history.findIndex((item) => item.id === messageId);
+        if (through < 0) return notFound();
+        const readIds = new Set(history.slice(through).map((item) => item.id));
+        for (const item of inbox.get(user.id) ?? []) {
+          if (readIds.has(notificationMessageIds.get(item.id) ?? '')) item.readAt ??= now();
+        }
+      },
       async messages(conversationId, cursor) {
         visibleConversation(conversationId, user);
         return page(messages.get(conversationId) ?? [], cursor);
@@ -104,7 +128,7 @@ export function createMessagingMock(id: () => string, teams: () => DemoTeam[], u
         messages.set(conversationId, [message, ...history]);
         sent.set(scope, { payload: input.text, id: message.id, at: Date.now() });
         for (const recipient of recipients.filter((item) => item.id !== user.id)) {
-          notify(recipient.id, 'MESSAGE_RECEIVED', { kind: 'CONVERSATION', id: conversationId }, user);
+          notify(recipient.id, 'MESSAGE_RECEIVED', { kind: 'CONVERSATION', id: conversationId }, user, message.id);
         }
         return message;
       },
@@ -113,6 +137,11 @@ export function createMessagingMock(id: () => string, teams: () => DemoTeam[], u
           : direction === 'SENT' ? item.sender.id === user.id : visiblePair(item, user)).map((item) => ({ ...item })), cursor);
       },
       async chatRequest(requestId) { return { ...visibleRequest(requestId, user) }; },
+      async readChatRequest(requestId) {
+        if (visibleRequest(requestId, user).recipient.id !== user.id) return notFound();
+        const item = inbox.get(user.id)?.find((entry) => entry.type === 'CHAT_REQUEST_RECEIVED' && entry.target.id === requestId);
+        if (item) item.readAt ??= now();
+      },
       async sendChatRequest(input, key) {
         const scope = `${user.id}:requests:${key}`;
         const payload = JSON.stringify([input.recipientId, input.text, input.recruitmentPostId]);
@@ -145,12 +174,11 @@ export function createMessagingMock(id: () => string, teams: () => DemoTeam[], u
           request.conversationId = conversationId;
           messages.set(conversationId, [{ id: id(), conversationId, sender: request.sender, text: request.text,
             createdAt: request.createdAt }]);
-          notify(request.sender.id, 'CHAT_REQUEST_ACCEPTED', { kind: 'CONVERSATION', id: conversationId }, user);
         }
         return { ...request };
       },
       async notifications(unreadOnly, cursor) {
-        const items = inbox.get(user.id) ?? [];
+        const items = (inbox.get(user.id) ?? []).filter((item) => item.type !== 'MESSAGE_RECEIVED' && !dismissed.has(item.id));
         const unread = items.filter((item) => item.readAt === null);
         return { ...page((unreadOnly ? unread : items).map((item) => ({ ...item })), cursor), unreadCount: unread.length };
       },
@@ -158,6 +186,10 @@ export function createMessagingMock(id: () => string, teams: () => DemoTeam[], u
         const item = inbox.get(user.id)?.find((entry) => entry.id === notificationId) ?? notFound();
         item.readAt ??= now();
         return { ...item };
+      },
+      async deleteNotification(notificationId) {
+        if (!inbox.get(user.id)?.some((item) => item.id === notificationId && item.type !== 'MESSAGE_RECEIVED')) return notFound();
+        dismissed.add(notificationId);
       },
     };
   }

@@ -280,13 +280,14 @@ export function Badge({ children, tone = 'accent' }: PropsWithChildren<{
   tone?: 'accent' | 'neutral' | 'warning';
 }>) {
   return (
-    <Text textBreakStrategy="simple" style={[
+    <View style={[
       styles.badge,
       tone === 'neutral' && styles.badgeNeutral,
       tone === 'warning' && styles.badgeWarning,
     ]}>
-      {children}
-    </Text>
+      <Text textBreakStrategy="simple" style={[styles.badgeText, tone === 'neutral' && styles.badgeNeutralText,
+        tone === 'warning' && styles.badgeWarningText]}>{children}</Text>
+    </View>
   );
 }
 
@@ -500,21 +501,22 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 10,
     alignSelf: 'flex-start',
+    flexShrink: 1,
     maxWidth: '100%',
+  },
+  badgeText: {
     color: colors.teal,
     fontSize: 13,
-    lineHeight: 17,
     fontWeight: '600',
-    overflow: 'hidden',
   },
   badgeWarning: {
     backgroundColor: colors.amberSurface,
-    color: colors.amber,
   },
+  badgeWarningText: { color: colors.amber },
   badgeNeutral: {
     backgroundColor: colors.surface,
-    color: colors.muted,
   },
+  badgeNeutralText: { color: colors.muted },
   state: {
     alignItems: 'center',
     gap: 12,

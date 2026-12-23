@@ -1,9 +1,12 @@
 import { Image } from 'expo-image';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Modal, Pressable, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useMessagingUnread } from '@/features/messaging/view-models';
+
 import type { Category } from './api';
-import { categoryLabels, colors, CompetitionCard, MoreResults, QueryState } from './ui';
+import { categoryLabels, colors, CompetitionCard, Icon, MoreResults, QueryState } from './ui';
 import { useHomeViewModel } from './view-models';
 
 const categories = Object.keys(categoryLabels) as Category[];
@@ -12,6 +15,10 @@ export function HomeScreen({ openCompetition, openMessages }: {
   openCompetition: (id: string) => void; openMessages: () => void;
 }) {
   const { category, setCategory, competitions, currentTime } = useHomeViewModel();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const { conversationIds, requestIds } = useMessagingUnread();
+  const unreadCount = conversationIds.length + requestIds.length;
+  const filterLabel = category ? categoryLabels[category] : 'Tất cả lĩnh vực';
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
@@ -20,11 +27,12 @@ export function HomeScreen({ openCompetition, openMessages }: {
           <Image aria-hidden source={require('@/assets/images/multition-logo.png')} contentFit="contain" style={styles.logo} />
           <Text style={styles.brandText}>Multition</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Tin nhắn" onPress={openMessages}
+        <Pressable accessibilityRole="button" accessibilityLabel={unreadCount ? `Tin nhắn, ${unreadCount} mục chưa đọc` : 'Tin nhắn'} onPress={openMessages}
           style={({ pressed }) => [styles.messages, pressed && styles.messagesPressed]}>
           <Image aria-hidden source={require('@/assets/images/messaging/chat.svg')}
             contentFit="contain" tintColor={colors.ink} style={styles.messageIcon} />
           <Text style={styles.messageLabel}>Tin nhắn</Text>
+          {unreadCount > 0 && <Text style={styles.unreadBadge}>{unreadCount > 99 ? '99+' : unreadCount}</Text>}
         </Pressable>
       </View>
       <SectionList
@@ -33,27 +41,19 @@ export function HomeScreen({ openCompetition, openMessages }: {
         sections={[{ key: 'featured', data: competitions.items }]}
         refreshing={competitions.refreshing}
         onRefresh={competitions.retry}
-        stickySectionHeadersEnabled
+        stickySectionHeadersEnabled={false}
         keyExtractor={(item) => item.id}
         renderItem={({ item, index }) => (
           <CompetitionCard item={item} hero={index === 0} currentTime={currentTime} onPress={() => openCompetition(item.id)} />
         )}
         ListHeaderComponent={<Text accessibilityRole="header" style={styles.title}>Cuộc thi nổi bật</Text>}
         renderSectionHeader={() => (
-          <View style={styles.filters}>
-            {[undefined, ...categories].map((value) => {
-              const selected = category === value;
-              return (
-                <Pressable key={value ?? 'all'} accessibilityRole="button" accessibilityState={{ selected }}
-                  onPress={() => setCategory(value)}
-                  style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && styles.chipPressed]}>
-                  <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
-                    {value ? categoryLabels[value] : 'Tất cả'}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Lọc lĩnh vực, ${filterLabel}`}
+            accessibilityState={{ expanded: filtersOpen }} onPress={() => setFiltersOpen(true)}
+            style={({ pressed }) => [styles.filter, pressed && styles.filterPressed]}>
+            <Text style={styles.filterText}>{filterLabel}</Text>
+            <View style={styles.filterArrow}><Icon name="chevron" size={16} /></View>
+          </Pressable>
         )}
         renderSectionFooter={() => competitions.items.length === 0 ? (
           <QueryState
@@ -68,6 +68,24 @@ export function HomeScreen({ openCompetition, openMessages }: {
         ListFooterComponent={competitions.refreshError ? <QueryState status="error" error={competitions.refreshError}
           retry={competitions.retry} empty="" /> : <MoreResults {...competitions} />}
       />
+      <Modal transparent visible={filtersOpen} animationType="fade" onRequestClose={() => setFiltersOpen(false)}>
+        <View style={styles.filterOverlay}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Đóng bộ lọc" style={StyleSheet.absoluteFill}
+            onPress={() => setFiltersOpen(false)} />
+          <SafeAreaView edges={['bottom']} accessibilityViewIsModal style={styles.filterSheet}>
+            <Text accessibilityRole="header" style={styles.filterHeading}>Lĩnh vực</Text>
+            <ScrollView>
+              {[undefined, ...categories].map((value) => (
+                <Pressable key={value ?? 'all'} accessibilityRole="radio" accessibilityState={{ checked: category === value }}
+                  onPress={() => { setCategory(value); setFiltersOpen(false); }}
+                  style={[styles.filterChoice, category === value && styles.filterPressed]}>
+                  <Text style={styles.filterText}>{value ? categoryLabels[value] : 'Tất cả lĩnh vực'}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -118,6 +136,8 @@ const styles = StyleSheet.create({
   messagesPressed: { borderColor: colors.tealDark },
   messageIcon: { width: 20, height: 20 },
   messageLabel: { color: colors.ink, fontSize: 14, fontWeight: '700', flexShrink: 1 },
+  unreadBadge: { minWidth: 22, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 12, overflow: 'hidden',
+    backgroundColor: colors.tealDark, color: colors.paper, fontSize: 12, fontWeight: '700', textAlign: 'center' },
   brandText: {
     flexShrink: 1,
     fontSize: 19,
@@ -133,34 +153,24 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 12,
   },
-  filters: {
+  filter: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingBottom: 14,
-    backgroundColor: colors.paper,
-  },
-  chip: {
-    justifyContent: 'center',
     alignItems: 'center',
+    gap: 8,
     minHeight: 48,
-    paddingHorizontal: 11,
+    paddingHorizontal: 12,
+    marginBottom: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'transparent',
-    backgroundColor: colors.surface,
+    borderColor: colors.border,
   },
-  chipSelected: {
-    backgroundColor: colors.mint,
-    borderColor: colors.teal,
-  },
-  chipPressed: { backgroundColor: colors.mint },
-  chipText: {
-    color: colors.ink,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  chipTextSelected: {
-    color: colors.teal,
-  },
+  filterText: { color: colors.ink, fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  filterArrow: { transform: [{ rotate: '90deg' }] },
+  filterPressed: { backgroundColor: colors.mint },
+  filterOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#17263866' },
+  filterSheet: { maxHeight: '75%', backgroundColor: colors.paper, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    paddingHorizontal: 20, paddingTop: 16 },
+  filterHeading: { fontSize: 19, color: colors.ink, fontWeight: '800', marginBottom: 10 },
+  filterChoice: { minHeight: 48, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 12 },
 });

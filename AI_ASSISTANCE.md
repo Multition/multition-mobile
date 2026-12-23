@@ -1,5 +1,7 @@
 # Khai báo hỗ trợ AI
 
+Sau phản hồi khi thử APK 0.1.2, Codex hỗ trợ điều chỉnh stack Thông báo, nút xác nhận, bộ lọc Home, nhập chat và badge chưa đọc. Codex đồng bộ hợp đồng API và cập nhật ca kiểm thử mobile. Nhóm phụ trách xác nhận lại các thao tác trên APK phát hành tiếp theo.
+
 Codex hỗ trợ cụ thể hóa MVVM theo feature và soạn cấu hình phát hành Android trong `app.json`, `eas.json` và `.github/workflows/android-release.yml`. Codex cũng bổ sung kiểm tra URL API trong `src/lib/api.ts` và đồng bộ snapshot OpenAPI.
 
 Trong issue #6, Codex đối chiếu OpenAPI, prototype Figma và các ảnh tham chiếu trong repo web. Kết quả kiểm tra nằm trong [README](README.md#ca-kiểm-thử-issue-6).
@@ -39,3 +41,5 @@ Codex đối chiếu luồng chọn ngày và bố cục thanh tiêu đề với
 Trong đợt rà giao diện trước phát hành, Codex hỗ trợ đặt lỗi ngay cạnh ô nhập, giới hạn bộ chọn số suất và lưu bản nháp tuyển dụng trên thiết bị. Codex cũng chỉnh luồng ứng tuyển để đưa lời nhắn và CV vào cùng một form, giữ danh sách khi làm mới Home và Search, rút gọn hồ sơ ban đầu và bổ sung thời gian tin nhắn cuối.
 
 Codex đối chiếu prototype và hướng dẫn tiếp cận Android để làm rõ nút Tin nhắn, trạng thái chọn, lỗi nhập liệu và điều hướng khi mở bàn phím. Đợt chỉnh sửa cũng đồng bộ cách trình bày bài tuyển, màn ứng tuyển, hồ sơ và các biểu mẫu quản trị. Kiểm tra trên máy ảo Android với dữ liệu mẫu, gồm thanh điều hướng và onboarding ở cỡ chữ 150%.
+
+Codex sửa điều hướng chi tiết để quay về đúng màn nguồn và giữ từ khóa Tìm kiếm. Khi mất phản hồi gửi chat, ứng dụng thử lại một lần bằng cùng khóa idempotency để xác nhận tin đã lưu. Codex cũng sửa nhãn số suất và vùng chạm bộ lọc Trang chủ. Đã kiểm tra với dữ liệu mẫu trên Pixel và Android 13, gồm nộp lại từ thông báo bị loại và gửi chat bằng Gboard. Typecheck, lint và 32 ca kiểm thử hợp đồng API đều đạt.

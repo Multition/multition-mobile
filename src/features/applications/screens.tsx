@@ -6,7 +6,7 @@ import { CvSharingInfo, EvidenceCards } from '@/features/profile/screens';
 import { recruitmentError } from '@/features/recruitment/view-models';
 
 import { withdrawConfirmation } from './activity-screens';
-import type { Application, Decision, Membership } from './api';
+import type { Decision, Membership } from './api';
 import {
   ApplicationCvPanel, Avatar, Body, Button, closedReasons, ConfirmSheet, type Confirmation, Failure, Heading, Label, LoadState, Notice,
   Page, PageItems, Panel, palette, Row, Status,
@@ -70,8 +70,8 @@ function Identity({ person, caption }: { person: { displayName: string; avatarUr
   </View>;
 }
 
-export function ApplicationScreen({ id, back, openTeam, openProfile, decisionSaved }: Back & OpenTeam & {
-  id?: string; openProfile: (id: string) => void; decisionSaved: (application: Application) => void;
+export function ApplicationScreen({ id, back, openTeam, openProfile, openRecruitmentPost }: Back & OpenTeam & {
+  id?: string; openProfile: (id: string) => void; openRecruitmentPost: (id: string) => void;
 }) {
   const vm = useApplicationViewModel(id);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -90,11 +90,6 @@ export function ApplicationScreen({ id, back, openTeam, openProfile, decisionSav
   const cvId = me.cv?.id;
   const profile = vm.profile.result.status === 'ready' ? vm.profile.result.data.data : null;
 
-  async function decide(decision: Decision) {
-    const decided = await vm.decide(decision);
-    if (decided) decisionSaved(decided);
-  }
-
   function confirmDecision(decision: Decision) {
     const accept = decision === 'ACCEPT';
     const size = post ? ` Đội sẽ có ${post.confirmedMemberCount + 1}/${post.targetTeamSize} thành viên.` : '';
@@ -103,13 +98,18 @@ export function ApplicationScreen({ id, back, openTeam, openProfile, decisionSav
       detail: accept ? `${applicant.displayName} sẽ trở thành thành viên của ${teamRef.name} và có quyền vào nhóm chat.${size}`
         : `${applicant.displayName} sẽ nhận được phản hồi. Đội có thể tiếp tục xem xét các ứng viên khác.`,
       label: accept ? 'Xác nhận thành viên' : 'Từ chối',
-      run: () => { setConfirmation(null); void decide(decision); },
+      run: async () => {
+        await vm.decide(decision);
+        setConfirmation(null);
+      },
     });
   }
 
   const approve = pending && canReview && !vm.unconfirmedDecision
-    ? <Button label="Chấp nhận thành viên" onPress={() => confirmDecision('ACCEPT')}
-      disabled={vm.pending || verificationBlocked || capacityBlocked} />
+    ? verificationBlocked || capacityBlocked
+      ? <Body>{verificationBlocked ? 'Chờ xác minh cuộc thi để chấp nhận ứng viên.' : 'Bài tuyển đã đóng hoặc đội đã đủ người.'}</Body>
+      : <Button label={vm.pending ? 'Đang xử lý…' : 'Chấp nhận thành viên'} onPress={() => confirmDecision('ACCEPT')}
+        disabled={vm.pending} />
     : undefined;
 
   return <Page title={own ? 'Chi tiết ứng tuyển' : 'Hồ sơ ứng tuyển'} back={back} white footer={approve}>
@@ -145,14 +145,15 @@ export function ApplicationScreen({ id, back, openTeam, openProfile, decisionSav
         void vm.withdraw();
       }))} />}
     {pending && canReview && <>
-      {verificationBlocked && <Notice title="Cuộc thi chưa xác minh">{verificationHint}</Notice>}
-      {!verificationBlocked && capacityBlocked && <Notice>Bài tuyển đã đóng hoặc đội đã đủ người.</Notice>}
       {vm.unconfirmedDecision
         ? <Button label="Thử lại quyết định" disabled={vm.pending}
-          onPress={() => { if (vm.unconfirmedDecision) void decide(vm.unconfirmedDecision); }} />
+          onPress={() => { if (vm.unconfirmedDecision) void vm.decide(vm.unconfirmedDecision); }} />
         : <Button label="Từ chối ứng tuyển" tone="secondary" disabled={vm.pending} onPress={() => confirmDecision('REJECT')} />}
     </>}
-    {status === 'ACCEPTED' && (team
+    {status === 'ACCEPTED' && (application.membershipEndedAt
+      ? <><Notice title="Tư cách thành viên đã kết thúc">Bạn có thể nộp đơn mới nếu bài tuyển vẫn đang nhận đơn.</Notice>
+        {own && <Button label="Xem bài tuyển" tone="secondary" onPress={() => openRecruitmentPost(application.post.id)} />}</>
+      : team
       ? <Button label="Xem đội hình" onPress={() => openTeam(team.team.id)} />
       : <Notice>Đơn đã được chấp nhận. Quyền xem đội hiện chỉ dành cho thành viên đang tham gia.</Notice>)}
     <ConfirmSheet action={confirmation} pending={vm.pending} cancel={() => setConfirmation(null)} />

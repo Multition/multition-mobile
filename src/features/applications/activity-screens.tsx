@@ -79,6 +79,7 @@ export function withdrawConfirmation(teamName: string, run: () => void): Confirm
 }
 
 function ApplicationSummary({ application }: { application: Application }) {
+  if (application.membershipEndedAt) return <Body>Tư cách thành viên đã kết thúc.</Body>;
   if (application.closedReason) return <Body>{closedReasons[application.closedReason]}</Body>;
   if (application.status === 'PENDING') return <Body>Hồ sơ đã gửi · Trưởng đội chưa phản hồi</Body>;
   return <Body>{application.resolvedAt ? `Cập nhật ${formatDate(application.resolvedAt)}` : `Đã gửi ${formatDate(application.createdAt)}`}</Body>;
@@ -96,6 +97,7 @@ export function MyApplicationsScreen({ back, openApplication, openTracked, openT
     <PageItems pages={vm.applications} empty="Bạn chưa gửi đơn ứng tuyển.">
       {(application) => {
         const { team, role, competition } = application.post;
+        const isTeamMember = application.status === 'ACCEPTED' && !application.membershipEndedAt;
         return <Panel key={application.id}>
           <Status status={application.status} />
           <Pressable accessibilityRole="button" onPress={() => {
@@ -106,8 +108,8 @@ export function MyApplicationsScreen({ back, openApplication, openTracked, openT
           </Pressable>
           <Body>{competition.title}</Body>
           <ApplicationSummary application={application} />
-          <Button label={`Xem đội ${team.name}`} tone="secondary" onPress={() => {
-            if (application.status === 'ACCEPTED') openTeam(team.id);
+          <Button label={isTeamMember ? `Xem đội ${team.name}` : 'Xem bài tuyển'} tone="secondary" onPress={() => {
+            if (isTeamMember) openTeam(team.id);
             else openPost(application.post.id);
           }} />
           {application.status === 'PENDING' &&
@@ -146,7 +148,8 @@ export function TrackedApplicationScreen({ id, back, home, openTeam }: {
     <Failure failure={vm.failure} />
     {own && application.status === 'PENDING' && <Button label="Rút đơn ứng tuyển" tone="secondary"
       disabled={vm.pending} onPress={() => setConfirm(true)} />}
-    {application.status === 'ACCEPTED' && <Button label="Xem đội hình" onPress={() => openTeam(team.id)} />}
+    {application.membershipEndedAt && <Notice>Tư cách thành viên đã kết thúc.</Notice>}
+    {application.status === 'ACCEPTED' && !application.membershipEndedAt && <Button label="Xem đội hình" onPress={() => openTeam(team.id)} />}
     <Button label="Về trang chủ" tone="secondary" onPress={home} />
     <ConfirmSheet action={confirm ? withdrawConfirmation(team.name, () => {
       setConfirm(false);

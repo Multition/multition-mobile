@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-rout
 import { uuid } from 'expo-modules-core';
 
 import { useAuth } from '@/features/auth/auth-provider';
+import { applyScreenOptions, type DiscoveryStackName } from '@/features/discovery/routes';
 import { usesMockDiscovery } from '@/features/discovery/source';
 import { useAccount } from '@/features/profile/account';
 
@@ -40,6 +41,7 @@ export function ActivityStack() {
   const { me } = useAccount();
   return <Stack screenOptions={{ headerShown: false }}>
     <Stack.Screen name="index" />
+    <Stack.Screen name="apply" options={applyScreenOptions} />
     <Stack.Protected guard={me?.canModerateCompetitions === true}>
       <Stack.Screen name="admin" />
       <Stack.Screen name="admin-review" />
@@ -47,7 +49,7 @@ export function ActivityStack() {
   </Stack>;
 }
 
-export function ApplyRoute({ tab }: { tab: 'home' | 'search' }) {
+export function ApplyRoute({ tab }: { tab: DiscoveryStackName }) {
   const router = useRouter();
   const { postId } = useLocalSearchParams();
   const { demo } = useApplicationsSource();
@@ -58,8 +60,16 @@ export function ApplyRoute({ tab }: { tab: 'home' | 'search' }) {
   };
   return <ApplyScreen key={`${id}-${demo?.role ?? ''}`} postId={id}
     back={dismiss}
-    home={() => { if (router.canDismiss()) router.dismissAll(); router.navigate('/home'); }}
+    home={() => {
+      if ((tab === 'home' || tab === 'search') && router.canDismiss()) router.dismissAll();
+      else dismiss();
+      router.navigate('/home');
+    }}
     myApplications={({ id, post }) => {
+      if (tab === 'activity' && post.competition.verificationStatus !== 'PENDING_VERIFICATION') {
+        router.dismissTo('/activity/my-applications');
+        return;
+      }
       dismiss();
       if (post.competition.verificationStatus === 'PENDING_VERIFICATION') {
         router.navigate({ pathname: '/activity/tracked-application', params: { id } });
@@ -67,7 +77,12 @@ export function ApplyRoute({ tab }: { tab: 'home' | 'search' }) {
         router.navigate('/activity/my-applications');
       }
     }}
-    openApplication={(id) => { dismiss(); router.navigate({ pathname: '/activity/application', params: { id } }); }} />;
+    openApplication={(id) => {
+      dismiss();
+      router.navigate({
+        pathname: tab === 'notifications' ? '/notifications/application' : '/activity/application', params: { id },
+      });
+    }} />;
 }
 
 export function ActivityRoute() {
@@ -86,7 +101,7 @@ export function ActivityRoute() {
 export function MyApplicationsRoute() {
   const router = useRouter();
   return <MyApplicationsScreen {...useActivityNavigation()}
-    openPost={(postId) => router.push({ pathname: '/search/recruitment-posts', params: { postId } })} />;
+    openPost={(postId) => router.push({ pathname: '/activity/recruitment-posts', params: { postId } })} />;
 }
 
 export function TrackedApplicationRoute() {
@@ -100,30 +115,32 @@ export function MyTeamsRoute() {
   return <MyTeamsScreen {...navigation} openManagement={navigation.openPosts} />;
 }
 
-export function ApplicationRoute() {
-  const { id, fromNotifications } = useLocalSearchParams();
+export function ApplicationRoute({ inNotifications = false }: { inNotifications?: boolean }) {
+  const { id } = useLocalSearchParams();
   const router = useRouter();
   const navigation = useActivityNavigation();
   return <ApplicationScreen id={single(id)} {...navigation}
-    back={fromNotifications === '1' ? () => router.dismissTo('/notifications') : navigation.back} decisionSaved={({ status, post }) => {
-    if (status === 'ACCEPTED') {
-      router.dismissTo({ pathname: '/activity/managed-posts', params: { teamId: post.team.id } });
-    } else if (status === 'REJECTED') {
-      router.dismissTo({ pathname: '/activity/post-applications', params: { postId: post.id, section: 'processed' } });
-    }
-  }} />;
+    back={inNotifications ? () => router.canGoBack() ? router.back() : router.navigate('/notifications') : navigation.back}
+    openProfile={inNotifications
+      ? (applicationId) => router.push({ pathname: '/notifications/profile', params: { applicationId } }) : navigation.openProfile}
+    openTeam={inNotifications
+      ? (teamId) => router.push({ pathname: '/notifications/team', params: { id: teamId } }) : navigation.openTeam}
+    openRecruitmentPost={(postId) => router.push({
+      pathname: inNotifications ? '/notifications/recruitment-posts' : '/activity/recruitment-posts', params: { postId },
+    })} />;
 }
 
-export function TeamRoute() {
-  const { id, fromChat, fromNotifications } = useLocalSearchParams();
+export function TeamRoute({ inNotifications = false }: { inNotifications?: boolean }) {
+  const { id, fromChat } = useLocalSearchParams();
   const navigation = useActivityNavigation();
   const router = useRouter();
   return <TeamScreen id={single(id)} {...navigation}
-    openMember={(userId) => router.push({ pathname: '/activity/profile', params: { userId } })} back={() => {
-    if (fromNotifications === '1') router.dismissTo('/notifications');
-    else if (fromChat === '1' && router.canGoBack()) router.back();
-    else navigation.back();
-  }} />;
+    openMember={(userId) => router.push({ pathname: inNotifications ? '/notifications/profile' : '/activity/profile', params: { userId } })}
+    back={() => {
+      if (inNotifications && !router.canGoBack()) router.navigate('/notifications');
+      else if ((inNotifications || fromChat === '1') && router.canGoBack()) router.back();
+      else navigation.back();
+    }} />;
 }
 
 export function ManagedPostsRoute() {
@@ -141,9 +158,10 @@ export function PostApplicationsRoute() {
     processed={section === 'processed'} selectProcessed={(processed) => router.setParams({ section: processed ? 'processed' : 'pending' })} />;
 }
 
-export function ApplicantProfileRoute() {
+export function ApplicantProfileRoute({ inNotifications = false }: { inNotifications?: boolean }) {
   const { applicationId, userId } = useLocalSearchParams();
   const router = useRouter();
   return <ApplicantProfileScreen applicationId={single(applicationId)} userId={single(userId)} {...useActivityNavigation()}
+    {...(inNotifications ? { back: () => router.canGoBack() ? router.back() : router.navigate('/notifications') } : {})}
     requestChat={(recipientId) => router.push({ pathname: '/messaging/opening', params: { recipientId } })} />;
 }
