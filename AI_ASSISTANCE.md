@@ -1,5 +1,24 @@
 # Khai báo hỗ trợ AI
 
+## Tuyên bố Assignment 3
+
+Số hạng mục theo bản khai báo v1 của nhóm Cyberware. Nhật ký bên dưới ghi phạm vi mã nguồn và kiểm chứng của repo. [Khai báo toàn nhóm](https://github.com/Multition/multition-docs/blob/main/AI_ASSISTANCE.md)
+
+| Hạng mục | Công cụ và mức | Đóng góp của AI | Người phụ trách và phần xác minh |
+| --- | --- | --- | --- |
+| 1. Kiến trúc và nghiệp vụ | Codex — L1 | Gợi ý kiến trúc và điều chỉnh một số luồng. | Cả nhóm thảo luận, chốt stack, kiến trúc, tính năng, luồng MVP và hướng mở rộng. |
+| 2. Hợp đồng API | Codex — L2 | Dựng khung backend, soạn một phần hợp đồng và hỗ trợ đồng bộ snapshot. | Bảo Anh điều phối tích hợp. Nhóm đối chiếu nghiệp vụ, phản hồi API và kiểu dữ liệu mobile. |
+| 4. Đăng nhập và phiên | Codex — L1 | Hỗ trợ xác thực, phân quyền, Google OAuth và lưu phiên. | Bảo Anh cấu hình và tích hợp. Nhóm thử đăng nhập, đăng xuất, làm mới và giữ phiên khi nâng cấp APK. |
+| 5. Khám phá và tìm kiếm | OpenCode (OpenAI), Codex — L2 | Soạn một phần API và kiểm thử, hỗ trợ đối chiếu UI với thiết kế. | Hoàng chọn giải pháp, hoàn thiện API và kiểm tra ca thiếu hồ sơ. Trung làm UI. Bảo Anh tích hợp. Nhóm kiểm tra dữ liệu trên APK. |
+| 6. Đăng tuyển, xét đơn và đội | OpenCode (OpenAI), Codex — L2 | Hỗ trợ xử lý bài, đơn, thành viên, biểu mẫu và các ca kiểm thử quyền, gửi lại, tranh suất cuối. | Hoàng chốt quy tắc, cung cấp mã mẫu, thử đăng bằng phiên thật và rà cấu trúc xét đơn. Trung làm luồng mobile. Bảo Anh tích hợp. Nhóm thử giao dịch và UI với dữ liệu mẫu. |
+| 7. Quản trị cuộc thi | OpenCode (OpenAI), Codex — L2 | Soạn một phần API duyệt và gộp, hỗ trợ phân quyền và kiểm thử mobile. | Hoàng xác định quy tắc. Trung làm màn quản trị. Bảo Anh tích hợp. Nhóm thử xác minh, sửa, từ chối và gộp trên dữ liệu thử. |
+| 8. Chat và thông báo | Claude Code (Opus), Codex — L2 | Soạn backend và kiểm thử, hỗ trợ tích hợp, đồng bộ và gửi lại tin nhắn. | Quốc rà thiết kế, chạy lại test và thử API thông báo. Trung làm luồng mobile. Bảo Anh tích hợp. Nhóm thử gửi lại, mở thông báo và thu hồi quyền chat. |
+| 9. Hồ sơ và CV riêng tư | OpenCode (OpenAI), Codex — L2 | Hỗ trợ API lưu và chia sẻ CV, UI, sửa lỗi PDF và hướng dẫn xác minh kho. | Hoàng thiết kế cách lưu tệp, xử lý lỗi và thu hồi quyền. Trung làm UI. Bảo Anh tích hợp, cấu hình kho. Nhóm ghi nhận thử quyền và tải lên, tải xuống, xóa PDF tổng hợp trên môi trường thật. |
+| 10. Hạ tầng, phát hành và giám sát | Codex — L1 | Soạn cấu hình build, triển khai và giám sát, hỗ trợ viết hướng dẫn vận hành và khôi phục. | Bảo Anh chọn môi trường, rà cấu hình và tổ chức phát hành. Nhóm xác nhận API chạy và APK nâng cấp, giữ phiên, tải dữ liệu trên Android 13. |
+| 12. Kịch bản dùng thử và phân tích phản hồi | Không dùng AI — L0 | Không có trong hoạt động đánh giá ban đầu. | Trung tổ chức đợt dùng thử. Bảo Anh chuẩn bị bản phát hành và giám sát. [Kết quả APK 0.1.2 và kiểm chứng lại](https://github.com/Multition/multition-docs/blob/main/development/assignment-3-pilot.md) |
+
+## Nhật ký hỗ trợ theo đợt
+
 Sau phản hồi khi thử APK 0.1.2, Codex hỗ trợ điều chỉnh stack Thông báo, nút xác nhận, bộ lọc Home, nhập chat và badge chưa đọc. Codex đồng bộ hợp đồng API và cập nhật ca kiểm thử mobile. Nhóm phụ trách xác nhận lại các thao tác trên APK phát hành tiếp theo.
 
 Codex hỗ trợ cụ thể hóa MVVM theo feature và soạn cấu hình phát hành Android trong `app.json`, `eas.json` và `.github/workflows/android-release.yml`. Codex cũng bổ sung kiểm tra URL API trong `src/lib/api.ts` và đồng bộ snapshot OpenAPI.

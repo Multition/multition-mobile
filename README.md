@@ -3,7 +3,7 @@
 Ứng dụng Multition dùng React Native, Expo SDK 57, Expo Router và TypeScript.
 Kiến trúc là MVVM theo tính năng.
 
-Xem [AGENTS.md](AGENTS.md) khi bắt đầu issue với agent.
+Xem [AGENTS.md](AGENTS.md) khi bắt đầu issue với agent. Tài liệu [khai báo AI của mobile](AI_ASSISTANCE.md) ghi phạm vi mã nguồn, kiểm thử và tích hợp theo từng hạng mục Assignment 3.
 
 ## Chạy local
 
@@ -111,7 +111,7 @@ Tăng `version` và `android.versionCode` khi phát hành. Kiểm tra tải, cà
 
 Trong môi trường EAS dùng để build, đặt `EXPO_PUBLIC_SENTRY_DSN` theo project mobile và `EXPO_PUBLIC_SENTRY_ENVIRONMENT` theo đợt thử, ví dụ `pilot`. Đặt `SENTRY_ORG` và `SENTRY_PROJECT` để bật upload source map, cùng `SENTRY_AUTH_TOKEN` ở chế độ secret cho build. Khi DSN để trống, app chạy với giám sát tắt. [Tích hợp Sentry với Expo](https://docs.sentry.io/platforms/react-native/guides/expo/)
 
-Từ một APK thử, tạo một lỗi kiểm chứng, tìm event trong đúng project và lọc theo release. Đối chiếu `request_id` của lỗi HTTP 5xx với `req.id` trong log API. Dữ liệu lỗi mạng và HTTP do API client bổ sung gồm tên thao tác, loại lỗi và request ID. Sentry thu stack trace và metadata phiên bản khi bắt crash. [Kịch bản pilot](https://github.com/Multition/multition-docs/blob/main/development/assignment-3-pilot.md)
+Từ một APK thử, tạo một lỗi kiểm chứng, tìm event trong đúng project và lọc theo release. Đối chiếu `request_id` của lỗi HTTP 5xx với `req.id` trong log API. Dữ liệu lỗi mạng và HTTP do API client bổ sung gồm tên thao tác, loại lỗi và request ID. Sentry thu stack trace và metadata phiên bản khi bắt crash. [Hồ sơ pilot và kiểm chứng lại](https://github.com/Multition/multition-docs/blob/main/development/assignment-3-pilot.md)
 
 [Kiến trúc và kế hoạch Assignment 3](https://github.com/Multition/multition-docs/blob/main/architecture/assignment-3.md)
 
