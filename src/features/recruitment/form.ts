@@ -1,5 +1,5 @@
 import type { EditPostInput, ManagedPost, PublishPostInput } from '@/features/applications/api';
-import { deadlineLabel, parseVietnamDeadline } from '@/lib/vietnam-date';
+import { deadlineLabel, parseVietnamDeadline, registrationClosed } from '@/lib/vietnam-date';
 import type { components } from '@/types/generated/mvp-v1';
 
 type Schemas = components['schemas'];
@@ -34,11 +34,23 @@ export function existingFields(post: ManagedPost): PostFields {
   };
 }
 
+// Only replay the user's edits. A refresh can shorten the deadline or lock the role.
+export function mergePostDraft(current: ManagedPost, base: PostFields, draft: PostFields) {
+  const fields = existingFields(current);
+  for (const key of Object.keys(fields) as (keyof PostFields)[]) {
+    if (current.hasApplications && (key === 'role' || key === 'slots')) continue;
+    if (draft[key] !== base[key]) Object.assign(fields, { [key]: draft[key] });
+  }
+  return fields;
+}
+
 function validText(value: string, max: number) {
   return value.length > 0 && Array.from(value).length <= max;
 }
 
-export function parsePost(fields: PostFields, available: number | undefined, original?: ManagedPost, locked = false):
+export function parsePost(fields: PostFields, available: number | undefined, {
+  original, locked = false, registrationDeadline,
+}: { original?: ManagedPost; locked?: boolean; registrationDeadline?: string | null } = {}):
   { post: PostInput } | { errors: FieldErrors } {
   const role = locked && original ? original.role : fields.role.trim();
   const slotsTotal = locked && original ? original.slotsTotal : integer(fields.slots);
@@ -48,7 +60,7 @@ export function parsePost(fields: PostFields, available: number | undefined, ori
   const goal = fields.goal.trim() || null;
   const minHoursPerWeek = integer(fields.minHours);
   const maxHoursPerWeek = integer(fields.maxHours);
-  const closesAt = original && fields.deadline.trim() === deadlineLabel(original.closesAt)
+  let closesAt = original && fields.deadline.trim() === deadlineLabel(original.closesAt)
     ? original.closesAt : parseVietnamDeadline(fields.deadline);
 
   const errors: FieldErrors = {};
@@ -65,7 +77,17 @@ export function parsePost(fields: PostFields, available: number | undefined, ori
   if (!(minHoursPerWeek >= 0 && maxHoursPerWeek >= minHoursPerWeek && maxHoursPerWeek <= 168)) {
     errors.hours = 'Nhập đủ hai mốc từ 0 đến 168 giờ. Mức tối đa phải bằng hoặc lớn hơn mức tối thiểu.';
   }
-  if (!closesAt || (closesAt !== original?.closesAt && Date.parse(closesAt) <= Date.now())) {
+  if (registrationClosed(registrationDeadline)) {
+    return { errors: { ...errors, deadline: 'Cuộc thi đã hết hạn đăng ký.' } };
+  }
+  if (closesAt && registrationDeadline && Date.parse(closesAt) > Date.parse(registrationDeadline)) {
+    if (deadlineLabel(closesAt) !== deadlineLabel(registrationDeadline)) {
+      return { errors: { ...errors, deadline: `Chọn ngày không sau hạn đăng ký ${deadlineLabel(registrationDeadline)}.` } };
+    }
+    // Day-only picker: the final day ends at the official registration instant.
+    closesAt = registrationDeadline;
+  }
+  if (!closesAt || Date.parse(closesAt) <= Date.now()) {
     return { errors: { ...errors, deadline: 'Chọn hạn nhận đơn từ hôm nay trở đi.' } };
   }
   if (Object.keys(errors).length) return { errors };

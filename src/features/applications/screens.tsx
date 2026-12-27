@@ -150,6 +150,8 @@ export function ApplicationScreen({ id, back, openTeam, openProfile, openRecruit
           onPress={() => { if (vm.unconfirmedDecision) void vm.decide(vm.unconfirmedDecision); }} />
         : <Button label="Từ chối ứng tuyển" tone="secondary" disabled={vm.pending} onPress={() => confirmDecision('REJECT')} />}
     </>}
+    {own && status === 'WITHDRAWN' &&
+      <Button label="Xem bài tuyển" onPress={() => openRecruitmentPost(application.post.id)} />}
     {status === 'ACCEPTED' && (application.membershipEndedAt
       ? <><Notice title="Tư cách thành viên đã kết thúc">Bạn có thể nộp đơn mới nếu bài tuyển vẫn đang nhận đơn.</Notice>
         {own && <Button label="Xem bài tuyển" tone="secondary" onPress={() => openRecruitmentPost(application.post.id)} />}</>
@@ -312,7 +314,7 @@ const styles = StyleSheet.create({
   metrics: { flexDirection: 'row', gap: 10 },
   metric: { flex: 1, padding: 10, borderRadius: 10, backgroundColor: colors.mint, gap: 2 },
   segmented: { flexDirection: 'row', borderRadius: 16, padding: 3, backgroundColor: palette.surface, gap: 3 },
-  segment: { flex: 1, minHeight: 41, alignItems: 'center', justifyContent: 'center', borderRadius: 13 },
+  segment: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 13 },
   activeSegment: { backgroundColor: colors.paper, elevation: 1 },
   segmentLabel: { fontSize: 13, fontWeight: '600', color: palette.action },
 });

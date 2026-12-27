@@ -39,7 +39,7 @@ function useActivityNavigation() {
 
 export function ActivityStack() {
   const { me } = useAccount();
-  return <Stack screenOptions={{ headerShown: false }}>
+  return <Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
     <Stack.Screen name="index" />
     <Stack.Screen name="apply" options={applyScreenOptions} />
     <Stack.Protected guard={me?.canModerateCompetitions === true}>
@@ -107,7 +107,8 @@ export function MyApplicationsRoute() {
 export function TrackedApplicationRoute() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
-  return <TrackedApplicationScreen id={single(id)} {...useActivityNavigation()} home={() => router.navigate('/home')} />;
+  return <TrackedApplicationScreen id={single(id)} {...useActivityNavigation()} home={() => router.navigate('/home')}
+    openPost={(postId) => router.push({ pathname: '/activity/recruitment-posts', params: { postId } })} />;
 }
 
 export function MyTeamsRoute() {

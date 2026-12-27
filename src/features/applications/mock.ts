@@ -164,15 +164,18 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
 
   function blockingApplication(postId: string, userId: string) {
     return applications.find((item) => item.post.id === postId && item.applicant.id === userId &&
-      !item.membershipEndedAt && item.closedReason !== 'ALREADY_IN_TEAM');
+      item.status !== 'WITHDRAWN' && !item.membershipEndedAt && item.closedReason !== 'ALREADY_IN_TEAM');
   }
 
   function viewPost(post: PostDetail, userId: string): PostDetail {
     const application = blockingApplication(post.id, userId);
     const applyBlockedReason = application ? 'APPLICATION_EXISTS'
       : inCompetition(post.competition.id, userId) ? 'ALREADY_IN_TEAM'
-      : post.status !== 'OPEN' ? 'POST_NOT_OPEN' : null;
-    return { ...post, viewer: { applicationId: application?.id ?? null, applyBlockedReason } };
+      : post.status !== 'OPEN' || post.slotsRemaining < 1 ? 'POST_NOT_OPEN' : null;
+    const canReapply = !applyBlockedReason && applications.some((item) =>
+      item.post.id === post.id && item.applicant.id === userId && item.status === 'WITHDRAWN');
+    return { ...post, viewer: { applicationId: application?.id ?? null, applyBlockedReason,
+      ...(canReapply && { canReapply }) } };
   }
 
   function managed(post: Post): ManagedPost {
@@ -221,6 +224,16 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
     };
   }
 
+  function interests(user: User): Profile['data']['interests'] {
+    return profiles.get(user.id)?.data.interests ?? ['DESIGN'];
+  }
+
+  function checkDeadline(closesAt: string, deadline?: string | null) {
+    if (Date.parse(closesAt) <= Date.now() || (deadline && Date.parse(closesAt) > Date.parse(deadline))) {
+      throw new ApiError(422, 'VALIDATION_FAILED');
+    }
+  }
+
   function allFor(user: User): ApplicationsApi {
     const userId = user.id;
     const own = (item: Application) => item.applicant.id === userId;
@@ -229,7 +242,7 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
       userId: person.id, avatarUrl: person.avatarUrl, updatedAt: seedTime,
       data: { displayName: person.displayName, school: null, desiredRole: null, availability: null, goal: null,
         bio: 'Hồ sơ ứng viên mẫu dùng để xem đơn trong Multition.', skills: ['Figma', 'Làm việc nhóm'],
-        interests: ['DESIGN'], evidence: [] },
+        interests: interests(person), evidence: [] },
     });
 
     return {
@@ -384,7 +397,6 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
           return managed(findPost(replay.postId));
         }
         const stamp = new Date().toISOString();
-        if (Date.parse(input.post.closesAt) <= Date.now()) throw new ApiError(422, 'VALIDATION_FAILED');
         let team: Team['team'];
         if ('teamId' in input) {
           const current = teamFor(input.teamId, userId);
@@ -394,6 +406,7 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
           }
           if (input.post.slotsTotal > current.availableToPublish) conflict('TEAM_CAPACITY_EXCEEDED');
           team = current.team;
+          checkDeadline(input.post.closesAt, competitions.find((c) => c.id === team.competition.id)?.registrationDeadlineAt);
         } else {
           const newTeam = input.newTeam;
           let competition: Competition;
@@ -416,6 +429,7 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
               minTeamSize: null, maxTeamSize: null,
             };
           }
+          checkDeadline(input.post.closesAt, competition.registrationDeadlineAt);
           if (inCompetition(competition.id, userId)) conflict('ALREADY_IN_TEAM');
           if (input.post.slotsTotal > newTeam.targetTeamSize - 1) conflict('TEAM_CAPACITY_EXCEEDED');
           team = { id: id(), name: newTeam.name, targetTeamSize: newTeam.targetTeamSize,
@@ -447,7 +461,7 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
         if (input.slotsTotal !== undefined && input.slotsTotal > team.availableToPublish + current.slotsRemaining) {
           conflict('TEAM_CAPACITY_EXCEEDED');
         }
-        if (input.closesAt && Date.parse(input.closesAt) <= Date.now()) throw new ApiError(422, 'VALIDATION_FAILED');
+        if (input.closesAt) checkDeadline(input.closesAt, competitions.find((c) => c.id === post.competition.id)?.registrationDeadlineAt);
         Object.assign(post, input, { updatedAt: new Date().toISOString() });
         return managed(post);
       },
@@ -497,6 +511,11 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
       const closeReason = input.action === 'REJECT' ? 'COMPETITION_REJECTED'
         : target && blocked.has(post.team.id) ? 'COMPETITION_MERGE_CONFLICT' : null;
       post.competition = reference(target && !blocked.has(post.team.id) ? target : source);
+      const deadline = (target ?? source).registrationDeadlineAt;
+      if (!closeReason && before.status === 'OPEN' && deadline && Date.parse(post.closesAt) > Date.parse(deadline)) {
+        post.closesAt = new Date(Math.max(Date.now(), Date.parse(deadline))).toISOString();
+        post.status = projectPost(post).status;
+      }
       if (before.status === 'EXPIRED') post.status = 'EXPIRED';
       if (closeReason && before.status === 'OPEN') {
         post.status = 'CLOSED'; post.moderationClosedReason = closeReason;
@@ -537,5 +556,5 @@ export function createApplicationsMock({ newApplicant = false } = {}) {
       sendChatRequest: (...args) => respond(api.sendChatRequest(...args)) };
   }
 
-  return { apiFor, posts, competitions, projectPost, viewPost, hasProfile, loseNextResponse: () => { loseResponse = true; } };
+  return { apiFor, interests, posts, competitions, projectPost, viewPost, hasProfile, loseNextResponse: () => { loseResponse = true; } };
 }

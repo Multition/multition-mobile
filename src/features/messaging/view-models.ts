@@ -13,7 +13,7 @@ import {
   sendMessageWithConfirmation, type Conversation, type Decision, type Direction, type InboxNotification, type Message,
   type MessagingApi, type Opening, type Target,
 } from './api';
-import { mergeMessages, syncHistory } from './history';
+import { findConversations, mergeMessages, syncHistory } from './history';
 
 export function unavailable(error: unknown) {
   return error instanceof ApiError && [401, 403, 404].includes(error.status);
@@ -48,18 +48,19 @@ export function useMessagingUnread() {
 export function useConversationsViewModel() {
   const { api } = useApplicationsSource();
   const [search, setSearch] = useState('');
-  const load = useCallback((cursor: string | undefined, signal: AbortSignal) => api.conversations(cursor, signal), [api]);
-  const pages = usePages(load, true);
-  useRefreshOnFocus(pages.retry);
-  usePollWhileFocused(pages.retry, true, 10_000);
-  const unread = useMessagingUnread();
   const term = search.trim().toLocaleLowerCase('vi');
-  const items = pages.items.filter((item) => conversationName(item).toLocaleLowerCase('vi').includes(term));
-  return { pages: { ...pages, items }, search, setSearch, unread };
-}
-
-export function conversationName(item: Conversation) {
-  return item.team?.name ?? item.peer?.displayName ?? 'Cuộc trò chuyện';
+  const [debounced, setDebounced] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(term), 300);
+    return () => clearTimeout(timer);
+  }, [term]);
+  const load = useCallback((cursor: string | undefined, signal: AbortSignal) =>
+    findConversations(api, debounced, cursor, signal), [api, debounced]);
+  const pages = usePages(term === debounced ? load : null, true);
+  useRefreshOnFocus(pages.retry);
+  usePollWhileFocused(pages.retry, !term, 10_000);
+  const unread = useMessagingUnread();
+  return { pages, search, setSearch, unread };
 }
 
 export function useRequestsViewModel() {
@@ -122,9 +123,9 @@ function useSend<TInput, T>(send: (input: TInput, key: string, startedAt: number
   async function submit(makeInput: (trimmed: string) => TInput, value = text) {
     const draft = limitMessage(value);
     const trimmed = draft.trim();
-    if (!trimmed || operation.pending) return;
+    if ((!attempt.current && !trimmed) || operation.pending) return;
     if (attempt.current && Date.now() - attempt.current.startedAt >= sendRetryWindowMs) {
-      reset();
+      reset(attempt.current.draft);
       setExpired(true);
       refresh();
       return;
@@ -186,6 +187,7 @@ export function useConversationViewModel(conversationId?: string, teamId?: strin
   const saved = useRef<Chat | undefined>(undefined);
   const request = useRef<AbortController | null>(null);
   const readThrough = useRef<string | undefined>(undefined);
+  const [visibleHead, setVisibleHead] = useState<string>();
   const [chat, setChat] = useState<Chat>();
   const [failure, setFailure] = useState<{ cause: unknown }>();
   const [olderLoading, setOlderLoading] = useState(false);
@@ -229,13 +231,6 @@ export function useConversationViewModel(conversationId?: string, teamId?: strin
       setChat(next);
       setBlocked(false);
       setFailure(undefined);
-      const latest = history.items[0];
-      if (!older && latest && readThrough.current !== latest.id) {
-        readThrough.current = latest.id;
-        void api.readConversation(id, latest.id).catch(() => {
-          if (readThrough.current === latest.id) readThrough.current = undefined;
-        });
-      }
     } catch (cause) {
       if (signal.aborted) return;
       if (unavailable(cause)) {
@@ -270,6 +265,17 @@ export function useConversationViewModel(conversationId?: string, teamId?: strin
     };
   }, [load]));
 
+  // Polling can deliver a new message while the reader is browsing older ones.
+  // Only acknowledge the newest message after the list actually displayed it.
+  useFocusEffect(useCallback(() => {
+    if (!chat || !visibleHead || chat.history.items[0]?.id !== visibleHead ||
+      readThrough.current === visibleHead || AppState.currentState !== 'active') return;
+    readThrough.current = visibleHead;
+    void api.readConversation(chat.conversation.id, visibleHead).catch(() => {
+      if (readThrough.current === visibleHead) readThrough.current = undefined;
+    });
+  }, [api, chat, visibleHead]));
+
   const send = useSend((text: string, key, startedAt) => sendMessageWithConfirmation(
     api, requireId(saved.current?.conversation.id), text, key,
     () => navigation.isFocused() && (AppState.currentState == null || AppState.currentState === 'active') &&
@@ -292,7 +298,7 @@ export function useConversationViewModel(conversationId?: string, teamId?: strin
     saved.current = next;
     setChat(next);
   }
-  return { ...send, submit, chat, failure, sendFailure: send.failure, blocked, retry: () => void load(),
+  return { ...send, submit, chat, setVisibleHead, failure, sendFailure: send.failure, blocked, retry: () => void load(),
     items: chat ? mergeMessages(chat.sent, chat.history.items) : [], olderLoading, olderFailure,
     loadOlder: () => {
       const invalidCursor = olderFailure?.cause instanceof ApiError && olderFailure.cause.code === 'INVALID_CURSOR';

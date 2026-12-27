@@ -13,7 +13,7 @@ function RootNavigator() {
   const { hasProfile, me } = useAccount();
 
   return (
-    <Stack initialRouteName="index" screenOptions={{ headerShown: false }}>
+    <Stack initialRouteName="index" screenOptions={{ headerShown: false, gestureEnabled: false }}>
       <Stack.Screen name="index" />
       <Stack.Protected guard={me?.profile === null}>
         <Stack.Screen name="onboarding" />

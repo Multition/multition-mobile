@@ -70,7 +70,7 @@ export function PersonalScreen({
 export function withdrawConfirmation(teamName: string, run: () => void): Confirmation {
   return {
     title: `Rút ứng tuyển ${teamName}?`,
-    detail: 'Trưởng đội sẽ không tiếp tục xem xét hồ sơ ứng tuyển này.',
+    detail: 'Đơn cũ sẽ được lưu trong lịch sử. Bạn có thể nộp đơn mới nếu bài còn nhận đơn và bạn chưa có đội trong cuộc thi.',
     label: 'Rút ứng tuyển',
     icon: 'document',
     danger: true,
@@ -124,7 +124,8 @@ export function MyApplicationsScreen({ back, openApplication, openTracked, openT
   </Page>;
 }
 
-export function TrackedApplicationScreen({ id, back, home, openTeam }: {
+export function TrackedApplicationScreen({ id, back, home, openTeam, openPost }: {
+  openPost: (postId: string) => void;
   id?: string; back: () => void; home: () => void; openTeam: (id: string) => void;
 }) {
   const vm = useApplicationViewModel(id);
@@ -148,6 +149,8 @@ export function TrackedApplicationScreen({ id, back, home, openTeam }: {
     <Failure failure={vm.failure} />
     {own && application.status === 'PENDING' && <Button label="Rút đơn ứng tuyển" tone="secondary"
       disabled={vm.pending} onPress={() => setConfirm(true)} />}
+    {own && application.status === 'WITHDRAWN' &&
+      <Button label="Xem bài tuyển" onPress={() => openPost(application.post.id)} />}
     {application.membershipEndedAt && <Notice>Tư cách thành viên đã kết thúc.</Notice>}
     {application.status === 'ACCEPTED' && !application.membershipEndedAt && <Button label="Xem đội hình" onPress={() => openTeam(team.id)} />}
     <Button label="Về trang chủ" tone="secondary" onPress={home} />
@@ -175,10 +178,11 @@ export function MyTeamsScreen({ back, openTeam, openManagement }: {
   </Page>;
 }
 
-export function PostApplicationActions({ applicationId, openApplication }: {
+export function PostApplicationActions({ applicationId, openApplication, refreshPost }: {
+  refreshPost: () => void;
   applicationId: string; openApplication: (id: string) => void;
 }) {
-  const vm = usePostApplicationViewModel(applicationId);
+  const vm = usePostApplicationViewModel(applicationId, refreshPost);
   const [confirm, setConfirm] = useState(false);
   const application = vm.application.result.status === 'ready' ? vm.application.result.data : null;
   return <>

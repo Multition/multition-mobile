@@ -1,12 +1,13 @@
 import { openBrowserAsync } from 'expo-web-browser';
-import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Keyboard, Modal, type ScrollView, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { FieldError, FormField as Field } from '@/components/form-field';
 import { Avatar, Body, Button, ConfirmSheet, Dialog, Heading, Label, LoadState, Notice, Page, Panel, Row, palette } from '@/features/applications/ui';
 import { Badge, colors } from '@/features/discovery/ui';
 
 import type { ProfileSchemas } from './api';
+import { CvUpload } from './cv-upload';
 import { profileError } from './errors';
 import { evidenceLabels, interestChoices, isEvidenceUrl, participationLabels } from './form';
 import { useCvViewModel, useEvidenceForm, useProfileForm } from './view-models';
@@ -25,7 +26,7 @@ export function InterestsScreen({ initial, onboarding, standalone, back, submit,
     headerAction={<Button label={onboarding ? 'Bỏ qua' : 'Hủy'} tone="plain"
       disabled={disabled} onPress={onboarding ? () => submit([]) : back ?? (() => undefined)} />}
     footer={<Button label={onboarding ? 'Tiếp tục' : 'Lưu thay đổi'} disabled={disabled} onPress={() => submit(chosen)} />}>
-    <Body>Bạn có thể chọn nhiều lĩnh vực.</Body>
+    <Body>Chọn một hoặc nhiều lĩnh vực để ưu tiên các cuộc thi phù hợp trên Trang chủ.</Body>
     <View style={styles.grid}>{interestChoices.map(([category, label, icon]) => {
       const selected = chosen.includes(category);
       return <Pressable key={category} accessibilityRole="checkbox" accessibilityLabel={label}
@@ -57,36 +58,51 @@ export function ProfileFormScreen({ vm, onboarding, avatarUrl, back, save, inter
   back: () => void; save: () => void; interests: () => void;
   evidence: (index?: number) => void; cv?: () => void;
 }) {
-  return <Page white keyboard standalone={onboarding} title={onboarding ? 'Thiết lập hồ sơ' : 'Chỉnh sửa hồ sơ'}
+  const scroll = useRef<ScrollView>(null);
+  const position = useRef({ displayName: 0, skills: 0, hours: 0 });
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 360 || fontScale >= 1.3;
+  function validateAndSave() {
+    Keyboard.dismiss();
+    const invalid = vm.errors.displayName ? 'displayName' : vm.errors.skills ? 'skills' : vm.errors.hours ? 'hours' : null;
+    save();
+    if (invalid) requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, position.current[invalid] - 12) }));
+  }
+  return <Page white keyboard scrollRef={scroll} standalone={onboarding} title={onboarding ? 'Thiết lập hồ sơ' : 'Chỉnh sửa hồ sơ'}
     back={vm.pending ? undefined : back}
     footer={<View style={styles.actions}>
       {!onboarding && vm.validation && <FieldError message="Kiểm tra các ô được đánh dấu trong biểu mẫu." />}
       {vm.failure && <Notice error>{profileError(vm.failure.cause)}</Notice>}
       <Button disabled={vm.pending} label={vm.pending ? 'Đang lưu…' : onboarding ? 'Lưu và vào ứng dụng' : 'Lưu thay đổi'}
-        onPress={save} />
+        onPress={validateAndSave} />
     </View>}>
     {onboarding ? <Heading>Thông tin cơ bản</Heading>
       : <Avatar user={{ displayName: vm.data.displayName || 'Multition', avatarUrl }} />}
-    <Field label={onboarding ? 'Họ và tên' : 'Tên hiển thị'} value={vm.data.displayName}
+    <View onLayout={(event) => { position.current.displayName = event.nativeEvent.layout.y; }}>
+      <Field label={onboarding ? 'Họ và tên' : 'Tên hiển thị'} value={vm.data.displayName}
       error={vm.validation?.displayName} onChangeText={(value) => vm.update('displayName', value)} maxLength={80} editable={!vm.pending} />
+    </View>
     <Field label={onboarding ? 'Trường học (tùy chọn)' : 'Trường học'} value={vm.data.school ?? ''}
       onChangeText={(value) => vm.update('school', value)} maxLength={120} editable={!vm.pending} />
     {onboarding ? <Body>Bạn có thể bổ sung kỹ năng, kinh nghiệm và CV trong mục Cá nhân.</Body> : <>
       <Heading>Năng lực</Heading>
       <Field label="Vai trò mong muốn" value={vm.data.desiredRole ?? ''}
         onChangeText={(value) => vm.update('desiredRole', value)} maxLength={80} editable={!vm.pending} />
-      <Field label="Kỹ năng" placeholder="Phân cách bằng dấu phẩy" value={vm.skillsText}
+      <View onLayout={(event) => { position.current.skills = event.nativeEvent.layout.y; }}>
+        <Field label="Kỹ năng" placeholder="Phân cách bằng dấu phẩy" value={vm.skillsText}
         error={vm.validation?.skills} maxLength={600} onChangeText={vm.setSkillsText} editable={!vm.pending} />
+      </View>
       {vm.skills.length > 0 && <View style={styles.grid}>{vm.skills.slice(0, 12).map((skill) => <Badge key={skill}>{skill}</Badge>)}</View>}
       <Field label="Mục tiêu" value={vm.data.goal ?? ''} onChangeText={(value) => vm.update('goal', value)}
         maxLength={300} editable={!vm.pending} />
       <Label>Lịch rảnh</Label>
       <Choices options={Object.entries(participationLabels) as [typeof vm.mode, string][]}
         value={vm.mode} change={vm.setMode} disabled={vm.pending} />
-      <View style={styles.hours}>
-        <View style={styles.half}><Field label="Giờ/tuần tối thiểu" value={vm.minHours} keyboardType="number-pad"
+      <View onLayout={(event) => { position.current.hours = event.nativeEvent.layout.y; }}
+        style={[styles.hours, stacked && { flexDirection: 'column' }]}>
+        <View style={!stacked && styles.half}><Field label="Giờ/tuần tối thiểu" value={vm.minHours} keyboardType="number-pad"
           onChangeText={vm.setMinHours} maxLength={3} editable={!vm.pending} /></View>
-        <View style={styles.half}><Field label="Giờ/tuần tối đa" value={vm.maxHours} keyboardType="number-pad"
+        <View style={!stacked && styles.half}><Field label="Giờ/tuần tối đa" value={vm.maxHours} keyboardType="number-pad"
           onChangeText={vm.setMaxHours} maxLength={3} editable={!vm.pending} /></View>
       </View>
       <FieldError message={vm.validation?.hours} />
@@ -174,26 +190,13 @@ export function CvScreen({ back }: { back: () => void }) {
     {vm.me.result.status === 'ready' && <Panel>
       <Label>CV hiện tại</Label>
       <Body>{current ? `${current.fileName} · ${Math.ceil(current.sizeBytes / 1000)} KB` : 'Bạn chưa tải lên CV.'}</Body>
-      {current && <>
+      {current && !vm.me.refreshError && !vm.me.refreshing && <>
         <Button label="Mở CV" tone="secondary" disabled={vm.pending} onPress={() => void vm.open()} />
         <Button label="Gỡ CV" tone="plain" disabled={vm.pending || !!attempt} onPress={() => setRemoveId(current.id)} />
       </>}
     </Panel>}
-    {attempt && <Panel>
-      <Label>Tệp đã chọn</Label>
-      <Body>{attempt.file.name}{attempt.file.size === undefined ? '' : ` · ${Math.ceil(attempt.file.size / 1000)} KB`}</Body>
-      {current && <Body>Thay CV sẽ thu hồi quyền chia sẻ gắn với bản hiện tại.</Body>}
-      {vm.failure && <Notice error>{profileError(vm.failure.cause)}</Notice>}
-      <Button label={vm.uploading ? 'Đang tải lên…' : vm.failure ? 'Thử tải lại' : 'Tải CV lên'}
-        disabled={vm.pending} onPress={() => void vm.upload()} />
-      <Button label="Bỏ tệp đã chọn" disabled={vm.pending} tone="plain" onPress={vm.clear} />
-    </Panel>}
-    {vm.me.result.status === 'ready' && !attempt && <>
-      <Body>Chọn tệp PDF tối đa 5 MB.</Body>
-      <Button label={current ? 'Chọn PDF thay thế' : 'Chọn PDF'} disabled={vm.pending} onPress={() => void vm.choose()} />
-    </>}
-    {vm.issue && <Notice error>{vm.issue}</Notice>}
-    {!attempt && vm.failure && <Notice error>{profileError(vm.failure.cause)}</Notice>}
+    {!!vm.me.refreshError && <Button label="Thử tải lại hồ sơ" tone="secondary" onPress={vm.me.retry} />}
+    <CvUpload vm={vm} />
     <ConfirmSheet pending={vm.pending} cancel={() => setRemoveId(undefined)} action={removeId ? {
       title: 'Gỡ CV hiện tại?', detail: 'Các đơn đã chia sẻ CV này sẽ mất quyền truy cập.',
       label: 'Gỡ CV', danger: true, icon: 'document',

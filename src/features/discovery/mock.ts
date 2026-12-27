@@ -212,12 +212,14 @@ export function createMockDiscoveryApi(
   projectPost: (post: RecruitmentPost) => RecruitmentPost = (post) => post,
   posts = mockRecruitmentPosts,
   competitions: readonly Competition[] = mockCompetitions,
+  getInterests: () => Competition['category'][] = () => [],
 ): DiscoveryApi {
   return {
     async listCompetitions({ q = '', category, featured = false, cursor, limit = 20 }, signal) {
       await waitForMock(signal);
       const term = searchTerm(q, limit);
-      const scope = JSON.stringify(['competitions', q.trim(), category ?? null, featured, limit]);
+      const interests = featured && !category && !term ? getInterests() : [];
+      const scope = JSON.stringify(['competitions', q.trim(), category ?? null, featured, limit, interests]);
       const asOf = Date.now();
       const items = competitions
         .filter((item) => item.verificationStatus === 'VERIFIED' &&
@@ -227,7 +229,8 @@ export function createMockDiscoveryApi(
         .sort((a, b) => {
           const first = competitionOrder(a, asOf);
           const second = competitionOrder(b, asOf);
-          return first.priority - second.priority || first.deadline - second.deadline || a.id.localeCompare(b.id);
+          const preference = Number(interests.includes(b.category)) - Number(interests.includes(a.category));
+          return first.priority - second.priority || preference || first.deadline - second.deadline || a.id.localeCompare(b.id);
         });
       const result = page(items, scope, cursor, limit);
       return { ...result, items: result.items.map(summary) };

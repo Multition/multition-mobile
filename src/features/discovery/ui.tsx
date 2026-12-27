@@ -327,15 +327,26 @@ export function errorMessage(error: unknown) {
   return 'Kiểm tra kết nối mạng rồi thử lại.';
 }
 
-export function QueryState({ status, error, empty, emptyIcon = 'search', emptyAction, retry }: {
+export function QueryState({ status, error, empty, emptyIcon = 'search', emptyAction, retry, skeleton }: {
   status: 'loading' | 'error' | 'ready';
   error?: unknown;
   empty: string;
   emptyIcon?: keyof typeof symbols;
   emptyAction?: { label: string; onPress: () => void };
+  skeleton?: boolean;
   retry: () => void;
 }) {
   if (status === 'loading') {
+    if (skeleton) return <View accessible accessibilityLabel="Đang tải danh sách" accessibilityState={{ busy: true }}
+      accessibilityLiveRegion="polite">
+      {[0, 1, 2].map((index) => <View key={index} aria-hidden style={styles.placeholderRow}>
+        <View style={styles.placeholderArt} />
+        <View style={styles.placeholderText}>
+          <View style={styles.placeholderLine} />
+          <View style={[styles.placeholderLine, { width: '58%' }]} />
+        </View>
+      </View>)}
+    </View>;
     return (
       <View style={styles.state} accessibilityLiveRegion="polite">
         <ActivityIndicator color={colors.teal} />
@@ -398,6 +409,10 @@ const coverSizes = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  placeholderRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16 },
+  placeholderArt: { width: 68, height: 68, borderRadius: 12, backgroundColor: colors.surface },
+  placeholderText: { flex: 1, gap: 10 },
+  placeholderLine: { width: '85%', height: 14, borderRadius: 7, backgroundColor: colors.surface },
   cover: {
     alignItems: 'center',
     justifyContent: 'center',

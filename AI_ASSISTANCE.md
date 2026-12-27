@@ -62,3 +62,30 @@ Trong đợt rà giao diện trước phát hành, Codex hỗ trợ đặt lỗi
 Codex đối chiếu prototype và hướng dẫn tiếp cận Android để làm rõ nút Tin nhắn, trạng thái chọn, lỗi nhập liệu và điều hướng khi mở bàn phím. Đợt chỉnh sửa cũng đồng bộ cách trình bày bài tuyển, màn ứng tuyển, hồ sơ và các biểu mẫu quản trị. Kiểm tra trên máy ảo Android với dữ liệu mẫu, gồm thanh điều hướng và onboarding ở cỡ chữ 150%.
 
 Codex sửa điều hướng chi tiết để quay về đúng màn nguồn và giữ từ khóa Tìm kiếm. Khi mất phản hồi gửi chat, ứng dụng thử lại một lần bằng cùng khóa idempotency để xác nhận tin đã lưu. Codex cũng sửa nhãn số suất và vùng chạm bộ lọc Trang chủ. Đã kiểm tra với dữ liệu mẫu trên Pixel và Android 13, gồm nộp lại từ thông báo bị loại và gửi chat bằng Gboard. Typecheck, lint và 32 ca kiểm thử hợp đồng API đều đạt.
+
+## Sau pilot · thay đổi local
+
+Codex hỗ trợ sửa Back trên tab Đăng tuyển, giới hạn lịch theo hạn chính thức, đồng bộ sở thích với dữ liệu mẫu, tìm hội thoại qua nhiều trang, kiểm tra khả năng nhìn thấy tin mới và tách thẻ lỗi Sentry. Typecheck, lint và 37 ca kiểm thử đạt. Đã thử Back, vuốt cạnh và lịch trên Android 13 bằng Expo Go với dữ liệu mẫu. Đây là thay đổi sau APK 0.1.3.
+
+### Phase 1 và 2 · bản local sau pilot
+
+Codex hỗ trợ tích hợp vuốt Back trên iOS, tách luồng tải PDF dùng chung giữa hồ sơ và ứng tuyển, xử lý mất phản hồi khi đăng bài và giữ các trường đang sửa khi cập nhật hạn cuộc thi. Các điều chỉnh khác gồm tải lại khi quay về màn hình, thông báo lỗi đồng bộ, nhập liệu, cỡ chữ lớn và kiểm tra phiên theo tài khoản.
+
+- Typecheck, lint và 40 kiểm thử Node đạt. Các ca mới kiểm tra việc giữ nội dung sửa khi hạn thay đổi và cách xử lý phiên khi đăng xuất hoặc đổi tài khoản giữa lúc làm mới token.
+- Android 13, Expo Go 57, dữ liệu mẫu. Đã kiểm tra chọn PDF từ Downloads khi đang viết đơn, giữ lời nhắn, tự chọn chia sẻ CV, gửi và xem đơn. Đã thử nhận yêu cầu chat, gửi liên tiếp hai tin với bàn phím mở, kiểm tra số chưa đọc, Back về danh sách thông báo và giữ từ khóa tìm kiếm. Đã thử màn hình 900 × 1850 với cỡ chữ 150%.
+- iPhone 17 Simulator, iOS 26.5, Expo Go 57, dữ liệu mẫu. XCUITest tạm kiểm tra mở chi tiết cuộc thi, vuốt giữa màn hình giữ nguyên trang và vuốt từ cạnh trái về Trang chủ.
+- Chưa mô phỏng đồng thời mất phản hồi và lỗi ghi nháp trên thiết bị. Kiểm thử hạn mới dùng dữ liệu mẫu. Chưa kiểm tra lại với OAuth thật, R2, thiết bị iPhone vật lý hoặc bản cài đặt phát hành.
+
+### Phase 3 · kiểm tra monitoring
+
+Codex bổ sung kiểm thử HTTP client và cấu hình Sentry với SDK giả lập. Ca thử đối chiếu request ID trên phản hồi 503, kiểm tra loại bỏ dữ liệu riêng tư, phân biệt lỗi mạng với hủy yêu cầu và HTTP 422. Đã chạy typecheck, lint và 42 ca kiểm thử Node. Không gửi sự kiện lên Sentry thật.
+
+### Phase 4 và 5 · xác minh bản demo Android nội bộ
+
+- Codex cập nhật số phiên bản ứng dụng lên 0.1.4 (5), chạy typecheck, lint và 42 kiểm thử Node. Build APK nội bộ bằng EAS Local với cấu hình release. Chữ ký APK trùng chứng chỉ bản pilot 0.1.3 (4). Expo Doctor đạt 19/21 kiểm tra, còn cảnh báo về khai báo trực tiếp expo-modules-core và chênh lệch phiên bản vá của 10 gói.
+- Trên bản sao máy ảo Android 13, cài nâng cấp giữ phiên đăng nhập, mở được Trang chủ với dữ liệu API pilot và chọn cuộc thi trong biểu mẫu đăng tuyển. Trên bản sao Pixel 10a API 37, cài mới mở được màn hình đăng nhập. Chưa hoàn tất một phiên OAuth mới trên APK này.
+- Kiểm tra riêng lớp lưu trữ R2 từ backend bằng PDF tổng hợp, đọc lại qua URL ký và xác minh tệp đã xóa. Luồng hai tài khoản được thử qua HTTP với PostgreSQL cục bộ và xác thực giả lập trên cả mã API pilot lẫn mã đang phát triển. Chưa kiểm thử xuyên suốt tải CV từ APK lên R2 hoặc gửi đơn bằng hai tài khoản thật. Không đăng bài thử, không phát hành công khai và không triển khai API mới.
+
+### 0.1.5 · Ứng tuyển lại
+
+Codex cập nhật trạng thái chi tiết bài sau khi rút đơn, liên kết từ lịch sử và nút Ứng tuyển lại theo quyền API trả về. Đồng bộ mock và kiểm tra đơn mới không tự chia sẻ lại CV, gửi lặp không tạo bản sao và đơn bị từ chối vẫn chặn nộp lại. Typecheck, lint và 42 ca kiểm thử Node đã qua.

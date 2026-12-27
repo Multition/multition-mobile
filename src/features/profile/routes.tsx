@@ -39,11 +39,12 @@ function ProfileFlow({ profile, onboarding, leave, manageCv, exitError, exiting 
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (vm.pending) return true;
       if (stage.screen === 'form' && !onboarding) return false;
+      if (stage.screen === 'interests' && onboarding && !editingInterests && !leave) return false;
       back();
       return true;
     });
     return () => subscription.remove();
-  }, [back, onboarding, stage.screen, vm.pending]));
+  }, [back, onboarding, stage.screen, vm.pending, editingInterests, leave]));
 
   if (stage.screen === 'interests') {
     const firstStep = onboarding && !editingInterests;

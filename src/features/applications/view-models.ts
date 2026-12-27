@@ -93,8 +93,8 @@ export function actionError(cause: unknown) {
 
 export function useApplyViewModel(postId: string | undefined) {
   const { api } = useApplicationsSource();
-  const post = useRecruitmentViewModel(postId);
-  const me = useMyProfileViewModel();
+  const post = useRecruitmentViewModel(postId, true);
+  const me = useMyProfileViewModel(true);
   const [message, setMessage] = useState('');
   const [cvId, setCvId] = useState<string | null>(null);
   const [saved, setSaved] = useState<Application>();
@@ -149,10 +149,10 @@ export function useApplyViewModel(postId: string | undefined) {
     pending: operation.pending, failure: operation.failure };
 }
 
-export function useMyProfileViewModel() {
+export function useMyProfileViewModel(retainOnRefresh = false) {
   const { api } = useApplicationsSource();
   const load = useCallback((signal: AbortSignal) => api.me(signal), [api]);
-  return useFocusedResource(load);
+  return useFocusedResource(load, retainOnRefresh);
 }
 
 export function useMyApplicationsViewModel() {
@@ -174,12 +174,13 @@ export function useMyTeamsViewModel() {
   return useFocusedPages(load);
 }
 
-export function usePostApplicationViewModel(applicationId: string | undefined) {
+export function usePostApplicationViewModel(applicationId: string, refreshPost: () => void) {
   const { api } = useApplicationsSource();
   const load = useCallback((signal: AbortSignal) => api.application(requireId(applicationId), signal), [api, applicationId]);
   const application = useFocusedResource(load);
-  const operation = useOperation(application.retry);
-  return { application, ...operation, withdraw: () => operation.run(() => api.withdraw(requireId(applicationId))) };
+  // The post owns the current blocking application ID and reapplication eligibility.
+  const operation = useOperation(refreshPost);
+  return { application, ...operation, withdraw: () => operation.run(() => api.withdraw(applicationId)) };
 }
 
 export function usePostApplicationsViewModel(postId: string | undefined) {

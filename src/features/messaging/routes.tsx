@@ -30,7 +30,7 @@ function useMessagingNavigation() {
 }
 
 export function MessagingStack() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return <Stack screenOptions={{ headerShown: false, gestureEnabled: false }} />;
 }
 
 export function NotificationsRoute() {

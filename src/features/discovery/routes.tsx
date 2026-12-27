@@ -14,7 +14,7 @@ export const applyScreenOptions = {
 } as const;
 
 export function DiscoveryStack() {
-  return <Stack initialRouteName="index" screenOptions={{ headerShown: false }}>
+  return <Stack initialRouteName="index" screenOptions={{ headerShown: false, gestureEnabled: false }}>
     <Stack.Screen name="apply" options={applyScreenOptions} />
   </Stack>;
 }
@@ -61,7 +61,7 @@ export function RecruitmentRoute({ tab }: { tab: DiscoveryStackName }) {
   return <RecruitmentScreen id={id} goBack={goBack}
     requestChat={(recipientId, postId) => router.push({ pathname: '/messaging/opening', params: { recipientId, postId } })}
     apply={(postId) => router.push({ pathname: `/${tab}/apply`, params: { postId } })}
-    applicationActions={(applicationId, verificationPending) => <PostApplicationActions key={applicationId}
+    applicationActions={(applicationId, verificationPending, refreshPost) => <PostApplicationActions key={applicationId} refreshPost={refreshPost}
       applicationId={applicationId} openApplication={(id) => router.navigate({
         pathname: verificationPending ? '/activity/tracked-application'
           : tab === 'notifications' ? '/notifications/application' : '/activity/application',

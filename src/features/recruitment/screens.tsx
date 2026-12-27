@@ -8,7 +8,7 @@ import { FieldError, fieldErrorColor, FormField } from '@/components/form-field'
 import type { ManagedPost, Team } from '@/features/applications/api';
 import { Body, Button, ConfirmSheet, Heading, Label, LoadState, Notice, Page, PageItems, Panel, Row } from '@/features/applications/ui';
 import { Badge, categoryLabels, colors, formatTeamSize, modes } from '@/features/discovery/ui';
-import { deadlineLabel } from '@/lib/vietnam-date';
+import { deadlineWithTime, registrationClosed } from '@/lib/vietnam-date';
 
 import { integer, type FieldErrors, type PostFields } from './form';
 import { recruitmentError, useEditPostViewModel, useManagedPost, usePublishViewModel } from './view-models';
@@ -75,7 +75,8 @@ function Seats({ value, maximum, onChange, error, locked, disabled }: {
 
 const formGroups = {
   team: ['team', 'competition', 'proposalTitle', 'organizerName', 'officialUrl', 'teamName', 'teamSize'],
-  position: ['role', 'slots', 'skills', 'description', 'deadline'],
+  position: ['role', 'slots', 'skills', 'description'],
+  deadline: ['deadline'],
   commitment: ['hours', 'goal'],
 } as const satisfies Record<string, readonly (keyof FieldErrors)[]>;
 
@@ -98,7 +99,8 @@ function useRecruitmentFormScroll() {
   return { ref, measure, scrollToError };
 }
 
-function PostInputs({ fields, change, errors = {}, available, locked, saving, measure }: {
+function PostInputs({ registrationDeadline, fields, change, errors = {}, available, locked, saving, measure }: {
+  registrationDeadline?: string | null;
   fields: PostFields; change: (fields: PostFields) => void; errors?: FieldErrors;
   available?: number; locked?: boolean; saving?: boolean;
   measure: ReturnType<typeof useRecruitmentFormScroll>['measure'];
@@ -116,8 +118,13 @@ function PostInputs({ fields, change, errors = {}, available, locked, saving, me
         hint="Figma, nghiên cứu người dùng" error={errors.skills} disabled={saving} />
       <Field label="Mô tả công việc" value={fields.description} onChange={field('description')} maxLength={3000}
         error={errors.description} disabled={saving} multiline />
+    </View>
+    <View onLayout={measure('deadline')}>
       <DateField label="Hạn nhận đơn" value={fields.deadline} onChange={field('deadline')} error={errors.deadline} fromToday
-        disabled={saving} hint="Hạn mới chốt lúc 23:59 theo giờ Việt Nam." />
+        latest={registrationDeadline} disabled={saving || registrationClosed(registrationDeadline)}
+        hint={registrationClosed(registrationDeadline) ? 'Cuộc thi đã hết hạn đăng ký.'
+          : registrationDeadline ? `Muộn nhất là ${deadlineWithTime(registrationDeadline)} (giờ Việt Nam).`
+          : 'Hạn mới chốt lúc 23:59 theo giờ Việt Nam.'} />
     </View>
     <View style={styles.formGroup} onLayout={measure('commitment')}>
       <Heading>Cam kết tham gia</Heading>
@@ -166,32 +173,43 @@ function PendingVerification({ children }: PropsWithChildren) {
 type PublishProps = {
   teamId?: string;
   competitionId?: string;
-  leave: () => void;
+  checkPosts: (teamId?: string) => void;
+  leave: (systemBack: boolean) => boolean;
   home: () => void;
   manage: (teamId: string) => void;
   search: (post: ManagedPost) => void;
 };
 
-export function PublishScreen({ teamId, competitionId, leave, home, manage, search }: PublishProps) {
+export function PublishScreen({ teamId, competitionId, checkPosts, leave, home, manage, search }: PublishProps) {
   const vm = usePublishViewModel(teamId, competitionId);
   const formScroll = useRecruitmentFormScroll();
   const { reset, setStage } = vm;
-  const back = useCallback(() => {
-    if (vm.pending || vm.unconfirmed) return;
-    if (vm.stage !== 'form' && !vm.saved) setStage('form');
-    else {
-      if (vm.saved) reset();
-      leave();
+  const [confirmExit, setConfirmExit] = useState(false);
+  const checkStatus = () => {
+    setConfirmExit(false);
+    checkPosts(vm.preview && 'teamId' in vm.preview.input ? vm.preview.input.teamId : undefined);
+  };
+  const goBack = useCallback((systemBack: boolean) => {
+    if (vm.pending) return true;
+    if (vm.unconfirmed && vm.storageFailed) {
+      setConfirmExit(true);
+      return true;
     }
-  }, [vm.pending, vm.unconfirmed, vm.stage, vm.saved, reset, setStage, leave]);
+    if (vm.stage !== 'form' && !vm.saved && !vm.unconfirmed) {
+      setStage('form');
+      return true;
+    }
+    if (vm.saved) reset();
+    // When the last tab has been popped, Android must be allowed to exit.
+    // Returning to Home here would recreate the very history entry it just popped.
+    return leave(systemBack);
+  }, [vm.pending, vm.unconfirmed, vm.storageFailed, vm.stage, vm.saved, reset, setStage, leave]);
+  const back = () => goBack(false);
 
   useFocusEffect(useCallback(() => {
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      back();
-      return true;
-    });
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => goBack(true));
     return () => listener.remove();
-  }, [back]));
+  }, [goBack]));
 
   const saved = vm.saved;
   if (saved) {
@@ -222,11 +240,15 @@ export function PublishScreen({ teamId, competitionId, leave, home, manage, sear
       <Heading>Cuộc thi đã xác minh</Heading>
       <PageItems pages={vm.competitions} empty="Không tìm thấy cuộc thi phù hợp."
         emptyIcon={vm.keyword.trim() ? 'search' : 'trophy'}>
-        {(item) => <Row key={item.id} title={item.title} subtitle={item.organizerName} onPress={() => {
-          Keyboard.dismiss();
-          vm.change({ competitionId: item.id, proposing: false });
-          vm.setStage('form');
-        }} />}
+        {(item) => {
+          const closed = registrationClosed(item.registrationDeadlineAt);
+          return <Row key={item.id} title={item.title} subtitle={closed ? 'Đã hết hạn đăng ký' : item.organizerName}
+            onPress={closed ? undefined : () => {
+              Keyboard.dismiss();
+              vm.change({ competitionId: item.id, proposing: false });
+              vm.setStage('form');
+            }} />;
+        }}
       </PageItems>
     </Page>;
   }
@@ -239,8 +261,8 @@ export function PublishScreen({ teamId, competitionId, leave, home, manage, sear
     const pending = proposal || competition?.verificationStatus === 'PENDING_VERIFICATION';
     const publishLabel = vm.pending ? 'Đang đăng bài…' : vm.unconfirmed ? 'Thử đăng lại'
       : proposal ? 'Gửi đề xuất và đăng tuyển' : 'Đăng bài tuyển';
-    return <Page key="preview" title="Xem trước bài tuyển" back={!vm.pending && !vm.unconfirmed ? back : undefined} white={!pending}
-      footer={vm.retryExpired ? <Button label="Về Trang chủ" onPress={home} />
+    return <Page key="preview" title="Xem trước bài tuyển" back={vm.pending ? undefined : back} white={!pending}
+      footer={vm.retryExpired ? <Button label="Kiểm tra bài đã đăng" onPress={checkStatus} />
         : <Button label={publishLabel} disabled={vm.pending} onPress={vm.publish} />}>
       {pending ? <PendingVerification>Bài tuyển sẽ xuất hiện ở Tìm kiếm → Đội sau khi đăng.</PendingVerification> : <Badge>Bản xem trước</Badge>}
       {proposal && <Panel>
@@ -256,7 +278,7 @@ export function PublishScreen({ teamId, competitionId, leave, home, manage, sear
             {!proposal && <Body>{competition?.title}</Body>}
             <Body>{post.slotsTotal} suất{post.requiredSkills.length > 0 ? ` · ${post.requiredSkills.join(', ')}` : ''}</Body>
             <Body>{modes[commitment.mode]} · {commitment.minHoursPerWeek}–{commitment.maxHoursPerWeek} giờ/tuần</Body>
-            <Body>Hạn nhận đơn {deadlineLabel(post.closesAt)}</Body>
+            <Body>Hạn nhận đơn {deadlineWithTime(post.closesAt)}</Body>
           </View>
         </View>
       </Panel>
@@ -268,6 +290,13 @@ export function PublishScreen({ teamId, competitionId, leave, home, manage, sear
       {vm.retryExpired ? <><Notice title="Phiên thử lại đã hết hạn">Vào mục Cá nhân, kiểm tra các bài đã đăng trước khi xóa bản nháp.</Notice>
         <DraftStatus failed={false} discard={vm.reset} /></>
         : vm.unconfirmed && <Body>Thử lại sẽ gửi cùng yêu cầu để tránh tạo bài trùng.</Body>}
+      {vm.unconfirmed && !vm.retryExpired && <Button label="Kiểm tra bài đã đăng" tone="secondary"
+        disabled={vm.pending} onPress={() => vm.storageFailed ? setConfirmExit(true) : checkStatus()} />}
+      <ConfirmSheet pending={vm.pending} cancel={() => setConfirmExit(false)} action={confirmExit ? {
+        title: 'Kiểm tra bài đã đăng?',
+        detail: 'Máy chưa lưu được nháp và chưa nhận được xác nhận. Nếu rời màn hình, bạn có thể mất bản nháp. Hãy kiểm tra đội của bạn trước khi đăng lại.',
+        label: 'Xem đội và bài đăng', run: checkStatus,
+      } : null} />
       {!vm.unconfirmed && <Button label="Chỉnh sửa nội dung" tone="secondary" disabled={vm.pending} onPress={back} />}
     </Page>;
   }
@@ -326,7 +355,7 @@ export function PublishScreen({ teamId, competitionId, leave, home, manage, sear
         : <Field label="Quy mô đội" value={vm.teamSize} onChange={(teamSize) => vm.change({ teamSize })}
           error={fieldErrors.teamSize} numeric maxLength={5} hint="Tính cả trưởng đội" />}
     </>}
-    <PostInputs fields={vm.fields} change={(fields) => vm.change({ fields })} errors={fieldErrors} available={vm.available}
+    <PostInputs registrationDeadline={vm.registrationDeadline} fields={vm.fields} change={(fields) => vm.change({ fields })} errors={fieldErrors} available={vm.available}
       measure={formScroll.measure} />
   </Page>;
 }
@@ -334,36 +363,42 @@ export function PublishScreen({ teamId, competitionId, leave, home, manage, sear
 export function EditPostScreen({ teamId, postId, back }: { teamId?: string; postId?: string; back: () => void }) {
   const source = useManagedPost(teamId, postId);
   if (source.result.status === 'ready') {
-    return <EditForm original={source.result.data} back={back} />;
+    return <EditForm current={source.result.data} source={source} back={back} />;
   }
   return <Page title="Chỉnh sửa bài tuyển" back={back} white>
     <LoadState query={source} empty="Bài tuyển không còn khả dụng." />
   </Page>;
 }
 
-function EditForm({ original, back }: {
-  original: { team: Team; post: ManagedPost };
+function EditForm({ current, source, back }: {
+  source: ReturnType<typeof useManagedPost>;
+  current: { team: Team; post: ManagedPost; registrationDeadline: string | null };
   back: () => void;
 }) {
-  const source = useManagedPost(original.team.team.id, original.post.id);
-  const current = source.result.status === 'ready' ? source.result.data : original;
-  const vm = useEditPostViewModel(original.post, current.post, current.team, source.retry, back);
+  const vm = useEditPostViewModel(current.post, current.team, source.retry, back, current.registrationDeadline);
   const formScroll = useRecruitmentFormScroll();
-  const active = current.post.status === 'OPEN' && source.result.status === 'ready';
+  const active = current.post.status === 'OPEN';
   return <Page title="Chỉnh sửa bài tuyển" back={vm.pending ? undefined : back} white keyboard scrollRef={formScroll.ref} footer={active &&
     <View style={styles.formFooter}>
       {vm.fieldErrors && <FieldError message="Kiểm tra các ô được đánh dấu trong biểu mẫu." />}
-      <Button label={vm.pending ? 'Đang cập nhật…' : 'Cập nhật bài đăng'} disabled={vm.pending}
-        onPress={() => { Keyboard.dismiss(); void vm.save().then(formScroll.scrollToError); }} />
+      {source.refreshError ? <>
+        <FieldError message="Chưa cập nhật được hạn đăng ký. Bản nháp vẫn còn trên màn hình." />
+        <Button label="Tải lại thông tin" onPress={source.retry} />
+      </> : <Button label={source.refreshing ? 'Đang kiểm tra lại…' : vm.pending ? 'Đang cập nhật…' : 'Cập nhật bài đăng'}
+        disabled={vm.pending || source.refreshing}
+        onPress={() => { Keyboard.dismiss(); void vm.save().then(formScroll.scrollToError); }} />}
     </View>}>
     <Heading>Bài tuyển của {current.post.team.name}</Heading>
-    {!active && (source.result.status === 'ready' ? <Notice>Bài tuyển đã dừng nhận đơn.</Notice>
-      : <LoadState query={source} empty="Bài tuyển không còn khả dụng." />)}
+    {!active && <Notice>Bài tuyển đã dừng nhận đơn.</Notice>}
+    {vm.deadlineChanged && <Notice title="Hạn đăng ký đã thay đổi">
+      {current.registrationDeadline ? `Hạn mới là ${deadlineWithTime(current.registrationDeadline)} (giờ Việt Nam). Kiểm tra lại hạn nhận đơn.`
+        : 'Cuộc thi đã bỏ giới hạn ngày đăng ký.'}
+    </Notice>}
     {active && <>
       <DraftStatus failed={vm.storageFailed} discard={vm.hasDraft && !vm.pending ? vm.reset : undefined} />
       <Field label="Cuộc thi" value={current.post.competition.title} />
       <Field label="Tên đội" value={current.post.team.name} />
-      <PostInputs fields={vm.locked ? { ...vm.fields, role: current.post.role, slots: String(current.post.slotsTotal) } : vm.fields}
+      <PostInputs registrationDeadline={current.registrationDeadline} fields={vm.locked ? { ...vm.fields, role: current.post.role, slots: String(current.post.slotsTotal) } : vm.fields}
         change={vm.setFields} errors={vm.fieldErrors} available={vm.available} locked={vm.locked} saving={vm.pending}
         measure={formScroll.measure} />
     </>}

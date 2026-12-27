@@ -8,24 +8,27 @@ import { formatCalendarDate, parseCalendarDate, vietnamCalendarDay } from '@/lib
 
 import { FieldError, fieldErrorColor, FormField } from './form-field';
 
-export function DateField({ label, value, onChange, hint, error, fromToday, optional, disabled = false }: {
+export function DateField({ label, value, onChange, hint, error, fromToday, latest, optional, disabled = false }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   hint?: string;
   error?: string;
   fromToday?: boolean;
+  latest?: string | null;
   optional?: boolean;
   disabled?: boolean;
 }) {
-  const [picker, setPicker] = useState<{ day: Date; minimum?: Date }>();
+  const [picker, setPicker] = useState<{ day: Date; minimum?: Date; maximum?: Date }>();
 
   function openPicker() {
     Keyboard.dismiss();
     const today = vietnamCalendarDay(new Date());
     const selected = parseCalendarDate(value);
     const day = selected && (!fromToday || selected >= today) ? selected : today;
-    setPicker({ day, minimum: fromToday ? today : undefined });
+    const maximum = latest ? vietnamCalendarDay(new Date(latest)) : undefined;
+    if (fromToday && maximum && maximum < today) return;
+    setPicker({ day: maximum && day > maximum ? maximum : day, minimum: fromToday ? today : undefined, maximum });
   }
 
   function dismissPicker() {
@@ -33,7 +36,11 @@ export function DateField({ label, value, onChange, hint, error, fromToday, opti
   }
 
   function confirmDay(day: Date) {
-    if (!disabled && (!picker?.minimum || day >= picker.minimum)) onChange(formatCalendarDate(day));
+    const selected = new Date(day);
+    selected.setUTCHours(0, 0, 0, 0);
+    if (!disabled && (!picker?.minimum || selected >= picker.minimum) && (!picker?.maximum || selected <= picker.maximum)) {
+      onChange(formatCalendarDate(selected));
+    }
     dismissPicker();
   }
 
@@ -69,12 +76,13 @@ export function DateField({ label, value, onChange, hint, error, fromToday, opti
     {helper}
     {picker && !disabled && (Platform.OS === 'android'
       ? <DateTimePicker mode="date" presentation="dialog" value={picker.day}
-          minimumDate={picker.minimum && androidMinimumDate(picker.minimum)} accentColor={colors.teal}
+          minimumDate={picker.minimum && androidCalendarBound(picker.minimum)}
+          maximumDate={picker.maximum && androidCalendarBound(picker.maximum)} accentColor={colors.teal}
           positiveButton={{ label: 'Chọn ngày' }} negativeButton={{ label: 'Hủy' }}
           onDismiss={dismissPicker} onValueChange={(_event, day) => confirmDay(day)} />
       : <Modal visible transparent animationType="fade" onRequestClose={dismissPicker}>
           <Dialog title={label} icon="calendar">
-            <DateTimePicker mode="date" display="spinner" value={picker.day} minimumDate={picker.minimum}
+            <DateTimePicker mode="date" display="spinner" value={picker.day} minimumDate={picker.minimum} maximumDate={picker.maximum}
               style={styles.iosPicker} locale="vi_VN" timeZoneName="UTC" themeVariant="light"
               accentColor={colors.teal} onValueChange={(_event, day) => setPicker({ ...picker, day })} />
             <Button label="Chọn ngày" onPress={() => confirmDay(picker.day)} />
@@ -84,7 +92,7 @@ export function DateField({ label, value, onChange, hint, error, fromToday, opti
   </View>;
 }
 
-function androidMinimumDate(day: Date) {
+function androidCalendarBound(day: Date) {
   // Compose reads allowed bounds in the device's local zone and returns picked days in UTC.
   return new Date(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 12);
 }

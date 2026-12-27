@@ -6,6 +6,8 @@ import { CryptoDigestAlgorithm, digest, getRandomValues } from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+import { tokenForAccount } from './session-token';
+
 const projectUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const publishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
@@ -36,15 +38,7 @@ export const supabase = !authUnavailableReason && projectUrl && publishableKey
 export async function getSessionAccessToken(userId: string | null, rejectedToken?: string) {
   if (!supabase || !userId) return null;
 
-  const auth = supabase.auth;
-  const { data: { session }, error } = await auth.getSession();
-  if (error) throw error;
-  if (session?.user.id !== userId) return null;
-  if (session.access_token !== rejectedToken) return session.access_token;
-
-  const { data: { session: refreshed }, error: refreshError } = await auth.refreshSession();
-  if (refreshError) throw refreshError;
-  return refreshed?.user.id === userId ? refreshed.access_token : null;
+  return tokenForAccount(supabase.auth, userId, rejectedToken);
 }
 
 // Supabase uses Web Crypto for the PKCE verifier and S256 in its browser flow.

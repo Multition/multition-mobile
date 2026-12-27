@@ -3,6 +3,7 @@ import type { ComponentProps, PropsWithChildren, ReactNode, Ref } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { EdgeBackGesture } from '@/components/edge-back-gesture';
 import { Badge, colors, Icon, MoreResults, QueryState } from '@/features/discovery/ui';
 
 import type { Application, User } from './api';
@@ -51,9 +52,11 @@ export function Page({
       </ScrollView>
       {footer && <View style={styles.footer}>{footer}</View>}
   </>;
-  return <SafeAreaView edges={standalone ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']} style={styles.safe}>
-    {keyboard ? <KeyboardAvoidingView behavior="padding" style={styles.safe}>{content}</KeyboardAvoidingView> : content}
-  </SafeAreaView>;
+  return <EdgeBackGesture onBack={back}>
+    <SafeAreaView edges={standalone ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']} style={styles.safe}>
+      {keyboard ? <KeyboardAvoidingView behavior="padding" style={styles.safe}>{content}</KeyboardAvoidingView> : content}
+    </SafeAreaView>
+  </EdgeBackGesture>;
 }
 
 export function Panel({ children, tint }: PropsWithChildren<{ tint?: boolean }>) {
@@ -163,11 +166,16 @@ export function LoadState({ query, empty, emptyIcon }: {
 }
 
 export function PageItems<T>({ pages, empty, emptyIcon, children }: {
-  pages: Parameters<typeof LoadState>[0]['query'] & Parameters<typeof MoreResults>[0] & { items: T[] };
+  pages: Parameters<typeof LoadState>[0]['query'] & Parameters<typeof MoreResults>[0] & { items: T[]; refreshError?: unknown };
   empty: string;
   emptyIcon?: IconName;
   children: (item: T) => React.ReactNode;
 }) {
+  if (pages.refreshError) return <>
+    <Notice error>Chưa đồng bộ được danh sách. Dữ liệu đang hiển thị có thể đã thay đổi.</Notice>
+    <Button label="Thử tải lại" tone="secondary" onPress={pages.retry} />
+    {pages.items.map(children)}
+  </>;
   if (!pages.items.length) return <LoadState query={pages} empty={empty} emptyIcon={emptyIcon} />;
   return <>{pages.items.map(children)}<MoreResults {...pages} /></>;
 }
@@ -176,19 +184,21 @@ export type Confirmation = {
   title: string; detail: string; label: string; icon?: IconName; danger?: boolean; disabled?: boolean; run: () => void;
 };
 
-export function Dialog({ title, detail, icon = 'people', danger, children }: PropsWithChildren<{
-  title?: string; detail?: string; icon?: IconName; danger?: boolean;
+export function Dialog({ title, detail, icon = 'people', danger, back, children }: PropsWithChildren<{
+  title?: string; detail?: string; icon?: IconName; danger?: boolean; back?: () => void;
 }>) {
-  return <View style={styles.scrim}>
-    <View accessibilityViewIsModal style={styles.sheet}>
-      {title && <>
-        <TileIcon icon={icon} danger={danger} />
-        <Text accessibilityRole="header" style={styles.dialogTitle}>{title}</Text>
-      </>}
-      {detail && <ScrollView style={styles.sheetDetail}><Body>{detail}</Body></ScrollView>}
-      {children}
-    </View>
-  </View>;
+  const content = <View style={styles.scrim}>
+      <ScrollView accessibilityViewIsModal style={styles.sheet} contentContainerStyle={styles.sheetContent}
+        keyboardShouldPersistTaps="handled">
+        {title && <>
+          <TileIcon icon={icon} danger={danger} />
+          <Text accessibilityRole="header" style={styles.dialogTitle}>{title}</Text>
+        </>}
+        {detail && <Body>{detail}</Body>}
+        {children}
+      </ScrollView>
+    </View>;
+  return back ? <EdgeBackGesture onBack={back}>{content}</EdgeBackGesture> : content;
 }
 
 export function ConfirmSheet({ action, cancel, pending }: {
@@ -251,8 +261,8 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 6 },
   rowTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: palette.ink },
   scrim: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, backgroundColor: '#17263866' },
-  sheet: { width: '100%', maxWidth: 327, maxHeight: '90%', padding: 24, gap: 12, borderRadius: 24,
+  sheet: { width: '100%', maxWidth: 327, maxHeight: '90%', flexGrow: 0, borderRadius: 24,
     backgroundColor: colors.paper, elevation: 5, shadowColor: '#192739', shadowOpacity: 0.12, shadowRadius: 18 },
   dialogTitle: { color: palette.ink, fontSize: 18, lineHeight: 24, fontWeight: '800' },
-  sheetDetail: { flexGrow: 0, flexShrink: 1 },
+  sheetContent: { padding: 24, gap: 12 },
 });

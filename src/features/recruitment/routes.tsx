@@ -13,7 +13,14 @@ export function PublishRoute() {
   };
   return <PublishScreen key={`${teamId}:${competitionId}:${intent}:${demo?.role}`} teamId={teamId || undefined}
     competitionId={competitionId || undefined}
-    leave={() => { clearTeam(); if (router.canGoBack()) router.back(); else router.navigate('/home'); }}
+    checkPosts={(id) => router.navigate(id ? { pathname: '/activity/managed-posts', params: { teamId: id } } : '/activity/my-teams')}
+    leave={(systemBack) => {
+      clearTeam();
+      if (router.canGoBack()) router.back();
+      else if (systemBack) return false;
+      else router.navigate('/home');
+      return true;
+    }}
     home={() => { clearTeam(); router.navigate('/home'); }}
     manage={(id) => { clearTeam(); router.navigate({ pathname: '/activity/managed-posts', params: { teamId: id } }); }}
     search={(post) => {

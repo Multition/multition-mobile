@@ -10,6 +10,9 @@ globalThis.__DEV__ = true;
 await import('./fixtures/discovery-http.mjs');
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === '@/lib/vietnam-date') {
+      return nextResolve(new URL('../src/lib/vietnam-date.ts', import.meta.url).href, context);
+    }
     if (['../admin/api', '../admin/mock', '../discovery/mock', '../../lib/api', '../messaging/api', '../messaging/mock', '../profile/api'].includes(specifier)) {
       return nextResolve(`${specifier}.ts`, context);
     }
@@ -30,7 +33,7 @@ function setup(t) {
   return { store, applicant: store.apiFor(mockApplicant), captain: store.apiFor(mockCaptain) };
 }
 
-test('submit replay keeps one application and a withdrawn application blocks another submission', async (t) => {
+test('withdrawal permits a fresh submission without duplicating a retry or carrying CV consent', async (t) => {
   const { store, applicant } = setup(t);
   const me = await applicant.me(signal);
   const postId = spark.id;
@@ -46,8 +49,17 @@ test('submit replay keeps one application and a withdrawn application blocks ano
   assert.equal((await applicant.setCvSharing(application.id, null)).cvShared, false);
   assert.equal((await applicant.withdraw(application.id)).status, 'WITHDRAWN');
   assert.equal((await applicant.withdraw(application.id)).status, 'WITHDRAWN');
+  const viewer = () => store.viewPost(store.projectPost(spark), mockApplicant.id).viewer;
+  assert.deepEqual(viewer(), { applicationId: null, applyBlockedReason: null, canReapply: true });
+  assert.equal((await applicant.submit(postId, input, key)).id, application.id);
+  const fresh = await applicant.submit(postId, {}, randomUUID());
+  assert.notEqual(fresh.id, application.id);
+  assert.equal(fresh.cvShared, false);
+  assert.equal(fresh.status, 'PENDING');
+  assert.equal((await applicant.application(application.id, signal)).status, 'WITHDRAWN');
+  assert.deepEqual(viewer(), { applicationId: fresh.id, applyBlockedReason: 'APPLICATION_EXISTS' });
   await assert.rejects(applicant.submit(postId, input, randomUUID()), {
-    code: 'APPLICATION_EXISTS', resource: { kind: 'APPLICATION', id: application.id },
+    code: 'APPLICATION_EXISTS', resource: { kind: 'APPLICATION', id: fresh.id },
   });
 });
 
@@ -58,6 +70,7 @@ test('pending competitions accept applications and rejection while blocking appr
   await assert.rejects(captain.decide(application.id, 'ACCEPT'), { code: 'COMPETITION_NOT_VERIFIED' });
   assert.equal((await applicant.application(application.id, signal)).status, 'PENDING');
   assert.equal((await captain.decide(application.id, 'REJECT')).status, 'REJECTED');
+  await assert.rejects(applicant.submit(spark.id, {}, randomUUID()), { code: 'APPLICATION_EXISTS' });
 });
 
 test('competing approvals close the losing application and replay keeps one membership', async (t) => {
@@ -152,7 +165,7 @@ test('expired access token refreshes once and preserves the submission request',
 const recruitment = {
   role: 'Mobile Developer', slotsTotal: 1, description: 'Triển khai luồng đăng tuyển.',
   requiredSkills: ['React Native'], commitment: { mode: 'ONLINE', minHoursPerWeek: 4, maxHoursPerWeek: 6 },
-  closesAt: '2027-03-01T16:59:59.999Z',
+  closesAt: '2027-02-20T16:59:59.999Z',
 };
 
 test('publication replays after a lost response and shares a pending proposal across teams', async (t) => {
@@ -507,4 +520,90 @@ test('native CV upload sends a PDF with its original UTF-8 filename and binary c
 
   const api = createApplicationsApi(() => 'native-fixture-token');
   assert.equal((await api.uploadCv({ uri, name: fileName, size: contents.length }, key)).fileName, fileName);
+});
+
+test('registration cap applies to new teams, edits and open posts after a correction', async (t) => {
+  const { store, applicant, captain } = setup(t);
+  const { mockAdmin } = await import('../src/features/applications/mock.ts');
+  const competitionId = nova.competition.id;
+  const post = { ...recruitment, closesAt: '2027-02-24T16:59:00.001Z' };
+  const invalid = { status: 422, code: 'VALIDATION_FAILED' };
+  await assert.rejects(applicant.publishPost({ newTeam: { competitionId, name: 'Test', targetTeamSize: 3 }, post }, randomUUID()), invalid);
+  await assert.rejects(captain.editPost(nova.id, { closesAt: post.closesAt }), invalid);
+  const application = await applicant.submit(nova.id, {}, randomUUID());
+  await store.apiFor(mockAdmin).resolveCompetition(competitionId, {
+    action: 'UPDATE', changes: { registrationDeadlineAt: '2026-12-01T04:00:00Z' },
+  });
+  assert.equal((await applicant.application(application.id, signal)).closedReason, 'POST_EXPIRED');
+  await assert.rejects(captain.publishPost({ teamId: nova.team.id, post }, randomUUID()), invalid);
+});
+
+test('date-only recruitment input respects Vietnam midnight and the exact official instant', async (t) => {
+  setup(t);
+  const { parsePost, existingFields } = await import('../src/features/recruitment/form.ts');
+  const fields = existingFields(nova);
+  const official = '2027-02-23T18:30:00.000Z'; // 01:30, 24 February in Vietnam.
+  const parse = (deadline, limit, original) =>
+    parsePost({ ...fields, deadline }, 1, { original, registrationDeadline: limit });
+  assert.equal(parse('24/02/2027', official).post.closesAt, official);
+  assert.equal(parse('23/02/2027', official).post.closesAt, '2027-02-23T16:59:59.999Z');
+  assert.ok(parse('25/02/2027', official).errors.deadline);
+  assert.ok(parse('25/02/2027', official, nova).errors.deadline);
+  assert.equal(parse(fields.deadline, official, nova).post.closesAt, nova.closesAt);
+  assert.equal(parse('25/02/2027', null).post.closesAt, '2027-02-25T16:59:59.999Z');
+  assert.ok(parse('24/02/2027', new Date(Date.now()).toISOString()).errors.deadline);
+});
+
+test('Home preferences reorder only featured results and preserve the full catalog', async (t) => {
+  const { store, applicant } = setup(t);
+  const { createMockDiscoveryApi } = await import('../src/features/discovery/mock.ts');
+  const api = createMockDiscoveryApi(store.projectPost, store.posts, store.competitions, () => store.interests(mockApplicant));
+  const before = await api.listCompetitions({ featured: true }, signal);
+  const me = await applicant.me(signal);
+  await applicant.saveProfile({ ...me.profile.data, interests: ['MARKETING'] });
+  const after = await api.listCompetitions({ featured: true }, signal);
+  assert.equal(after.items[0].category, 'MARKETING');
+  assert.deepEqual(after.items.map((i) => i.id).sort(), before.items.map((i) => i.id).sort());
+  assert.equal((await api.listCompetitions({}, signal)).items[0].id, before.items[0].id);
+});
+
+test('conversation search continues past empty pages and stops once it finds a result', async () => {
+  const { findConversations } = await import('../src/features/messaging/history.ts');
+  const api = { conversations: async (cursor) => cursor
+    ? { items: [{ team: { name: 'Đội Xanh' } }], nextCursor: 'third' }
+    : { items: [{ peer: { displayName: 'An' } }], nextCursor: 'second' } };
+  const result = await findConversations(api, 'xanh', undefined, signal);
+  assert.equal(result.items[0].team.name, 'Đội Xanh');
+  assert.equal(result.nextCursor, 'third');
+  await assert.rejects(findConversations(api, 'absent', undefined, signal), /Repeated conversation cursor/);
+});
+
+test('monitoring separates chat and notification failures without using IDs as tags', async () => {
+  const { createMessagingApi } = await import('../src/features/messaging/api.ts');
+  const calls = [];
+  const api = createMessagingApi(async (_template, _params, options) => calls.push(options.operation));
+  await api.messages('conversation', undefined, signal);
+  await api.readChatRequest('request');
+  await api.notifications(false, undefined, signal);
+  await api.deleteNotification('notification');
+  assert.deepEqual(calls, ['messaging', 'messaging', 'notifications', 'notifications']);
+});
+
+test('editing after a deadline change keeps local changes without restoring stale fields', async (t) => {
+  setup(t);
+  const { existingFields, mergePostDraft, parsePost, postChanges } = await import('../src/features/recruitment/form.ts');
+  const base = existingFields(nova);
+  const current = { ...nova, hasApplications: true, goal: 'New goal', closesAt: '2026-12-20T04:00:00.000Z' };
+  const edited = { ...base, description: 'Keep this draft', role: 'Old role', slots: '5' };
+  const merged = mergePostDraft(current, base, edited);
+  assert.equal(merged.goal, current.goal);
+  assert.equal(merged.deadline, '20/12/2026');
+  assert.equal(merged.role, current.role);
+  assert.equal(merged.slots, String(current.slotsTotal));
+  const options = { original: current, locked: true, registrationDeadline: current.closesAt };
+  const result = parsePost(merged, 1, options);
+  assert.deepEqual(postChanges(result.post, current, true), { description: 'Keep this draft' });
+  const invalid = mergePostDraft(current, base, { ...edited, deadline: '22/12/2026' });
+  assert.ok(parsePost(invalid, 1, options).errors.deadline);
+  assert.equal(invalid.description, edited.description);
 });

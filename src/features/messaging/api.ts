@@ -52,7 +52,11 @@ type Request = <T>(
   options?: Parameters<typeof requestApiJson<T>>[1],
 ) => Promise<T>;
 
-export function createMessagingApi(request: Request): MessagingApi {
+export function createMessagingApi(transport: Request): MessagingApi {
+  const request: Request = (template, parameters, options) => transport(template, parameters, {
+    ...options,
+    operation: template.startsWith('/v1/notifications') ? 'notifications' : 'messaging',
+  });
   return {
     conversations: (cursor, signal) => request('/v1/conversations', {}, { query: { cursor }, signal }),
     conversation: (conversationId, signal) => request('/v1/conversations/{conversationId}', { conversationId }, { signal }),

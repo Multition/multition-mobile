@@ -7,14 +7,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 
+import { EdgeBackGesture } from '@/components/edge-back-gesture';
 import { Avatar, Body, Button, ConfirmSheet, Failure, Heading, LoadState, Notice, Page, PageItems, Panel } from '@/features/applications/ui';
 import { actionError } from '@/features/applications/view-models';
 import { Badge, colors, Icon, MoreResults } from '@/features/discovery/ui';
 import { ApiError } from '@/lib/api';
 
-import type { Decision, InboxNotification, Target, User } from './api';
+import type { Decision, InboxNotification, Message, Target, User } from './api';
+import { conversationName } from './history';
 import {
-  conversationName, useConversationViewModel, useConversationsViewModel, useNotificationsViewModel,
+  useConversationViewModel, useConversationsViewModel, useNotificationsViewModel,
   useOpeningViewModel, useRequestsViewModel, useRequestViewModel,
 } from './view-models';
 
@@ -272,10 +274,16 @@ export function OpeningScreen({ recipientId, postId, back, open }: Back & OpenTa
   </Page>;
 }
 
+const messageVisibility = { minimumViewTime: 300, viewAreaCoveragePercentThreshold: 10 };
+
 export function ConversationScreen({ id, teamId, back, openTeam, notifications, home }: Back & {
   id?: string; teamId?: string; openTeam: (id: string) => void; notifications: () => void; home: () => void;
 }) {
   const vm = useConversationViewModel(id, teamId);
+  const { setVisibleHead } = vm;
+  const onVisible = useCallback(({ viewableItems }: { viewableItems: { item: Message; index: number | null }[] }) => {
+    setVisibleHead(viewableItems.find(({ index }) => index === 0)?.item.id);
+  }, [setVisibleHead]);
   if (vm.blocked && vm.failure?.cause instanceof ApiError && vm.failure.cause.status !== 401) {
     return <Page title="Cuộc trò chuyện" back={back}>
       <Art name="revoked" />
@@ -291,7 +299,7 @@ export function ConversationScreen({ id, teamId, back, openTeam, notifications, 
     query={{ result: problem ? { status: 'error', error: problem.cause } : { status: 'loading' }, retry: vm.retry }} /></Page>;
   const { conversation, userId, history } = chat;
   const sendDisabled = vm.pending || !vm.text.trim();
-  return <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.chatFrame}>
+  return <EdgeBackGesture onBack={back}><SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.chatFrame}>
     <KeyboardAvoidingView behavior="padding" style={styles.chatFrame}>
       <View style={styles.chatHeader}>
         <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={back}
@@ -309,6 +317,7 @@ export function ConversationScreen({ id, teamId, back, openTeam, notifications, 
         <Failure failure={problem} /><Button label="Đồng bộ lại" tone="plain" onPress={vm.retry} />
       </View>}
       <FlatList inverted={vm.items.length > 0} data={vm.items} keyExtractor={(item) => item.id}
+        viewabilityConfig={messageVisibility} onViewableItemsChanged={onVisible}
         style={styles.history} contentContainerStyle={styles.historyContent}
         keyboardShouldPersistTaps="handled" maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 32 }}
         ListEmptyComponent={<Body>Chưa có tin nhắn. Hãy bắt đầu cuộc trò chuyện.</Body>}
@@ -352,7 +361,7 @@ export function ConversationScreen({ id, teamId, back, openTeam, notifications, 
         </View>
       </View>
     </KeyboardAvoidingView>
-  </SafeAreaView>;
+  </SafeAreaView></EdgeBackGesture>;
 }
 
 const styles = StyleSheet.create({

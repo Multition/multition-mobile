@@ -3,8 +3,10 @@ import type { PropsWithChildren, ReactNode } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { EdgeBackGesture } from '@/components/edge-back-gesture';
 import { Button } from '@/features/applications/ui';
 import { useAccount } from '@/features/profile/account';
+import { registrationClosed } from '@/lib/vietnam-date';
 
 import type { Competition, RecruitmentPost, RecruitmentPostDetail } from './api';
 import {
@@ -14,16 +16,18 @@ import { useCompetitionViewModel, useRecruitmentViewModel } from './view-models'
 
 function DetailFrame({ title, goBack, children }: PropsWithChildren<{ title: string; goBack: () => void }>) {
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
-      <View style={styles.navigation}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={goBack}
-          style={({ pressed }) => [styles.back, pressed && styles.navigationPressed]}>
-          <Icon name="back" size={19} />
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.navigationTitle} numberOfLines={2}>{title}</Text>
-      </View>
-      {children}
-    </SafeAreaView>
+    <EdgeBackGesture onBack={goBack}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+        <View style={styles.navigation}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Quay lại" onPress={goBack}
+            style={({ pressed }) => [styles.back, pressed && styles.navigationPressed]}>
+            <Icon name="back" size={19} />
+          </Pressable>
+          <Text accessibilityRole="header" style={styles.navigationTitle} numberOfLines={2}>{title}</Text>
+        </View>
+        {children}
+      </SafeAreaView>
+    </EdgeBackGesture>
   );
 }
 
@@ -88,9 +92,9 @@ export function CompetitionScreen({ id, goBack, openPost, publish }: {
         ListEmptyComponent={<View style={styles.section}>
           <QueryState status={posts.result.status}
             error={posts.result.status === 'error' ? posts.result.error : undefined}
-            retry={posts.retry} empty="Cuộc thi này chưa có đội đang tuyển." emptyIcon="people"
+            retry={posts.retry} empty={registrationClosed(item.registrationDeadlineAt) ? 'Cuộc thi đã hết hạn đăng ký.' : 'Cuộc thi này chưa có đội đang tuyển.'} emptyIcon="people"
           />
-          {posts.result.status === 'ready' && !posts.hasMore && (item.maxTeamSize ?? Infinity) >= 2 &&
+          {posts.result.status === 'ready' && !posts.hasMore && !registrationClosed(item.registrationDeadlineAt) && (item.maxTeamSize ?? Infinity) >= 2 &&
             <Button label="Đăng tuyển cho cuộc thi này" tone="secondary" onPress={() => publish(item.id)} />}
         </View>}
         ListFooterComponent={<MoreResults {...posts} />}
@@ -172,7 +176,7 @@ export function RecruitmentScreen({ id, goBack, apply, applicationActions, reque
   goBack: () => void;
   apply: (postId: string) => void;
   requestChat: (recipientId: string, postId: string) => void;
-  applicationActions: (applicationId: string, verificationPending: boolean) => ReactNode;
+  applicationActions: (applicationId: string, verificationPending: boolean, refreshPost: () => void) => ReactNode;
 }) {
   const { result, retry } = useRecruitmentViewModel(id);
   const { me } = useAccount();
@@ -192,8 +196,8 @@ export function RecruitmentScreen({ id, goBack, apply, applicationActions, reque
   const { applicationId, applyBlockedReason } = post.viewer;
   const canApply = post.status === 'OPEN' && !applyBlockedReason;
   const verificationPending = verification === 'PENDING_VERIFICATION';
-  const footer = applicationId ? applicationActions(applicationId, verificationPending)
-    : canApply ? <Button label="Ứng tuyển" onPress={() => apply(post.id)} />
+  const footer = applicationId ? applicationActions(applicationId, verificationPending, retry)
+    : canApply ? <Button label={post.viewer.canReapply ? 'Ứng tuyển lại' : 'Ứng tuyển'} onPress={() => apply(post.id)} />
       : <Text style={styles.footerMessage}>{applyBlockedReason === 'ALREADY_IN_TEAM'
         ? 'Bạn đã có đội trong cuộc thi này.' : 'Bài tuyển đã dừng nhận đơn.'}</Text>;
   const deadline = formatDate(post.closesAt);

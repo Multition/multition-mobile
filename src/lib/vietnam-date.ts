@@ -28,6 +28,15 @@ export function parseVietnamDeadline(value: string) {
   return day ? `${day.toISOString().slice(0, 10)}T16:59:59.999Z` : undefined;
 }
 
+export function registrationClosed(deadline?: string | null) {
+  return !!deadline && Date.parse(deadline) <= Date.now();
+}
+
+export function deadlineWithTime(value: string) {
+  const local = new Date(Date.parse(value) + vietnamOffsetMs);
+  return `${local.toISOString().slice(11, 16)} ngày ${deadlineLabel(value)}`;
+}
+
 export function deadlineLabel(value: string) {
   return formatCalendarDate(vietnamCalendarDay(new Date(value)));
 }

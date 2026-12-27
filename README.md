@@ -79,6 +79,24 @@ Hộp thông báo dùng `GET /v1/notifications` và `PATCH /v1/notifications/{no
 Home và Search có stack riêng trong `src/app/(tabs)/home` và `src/app/(tabs)/search`. Cả hai dùng chung màn chi tiết trong feature khám phá. URL chi tiết dùng tham số truy vấn, ví dụ `/home/competitions?competitionId=<id>` và `/search/recruitment-posts?postId=<id>`.
 Link chi tiết cũ dạng `/competitions/<id>` và `/recruitment-posts/<id>` chuyển tới màn tương ứng trong tab Home.
 
+## Kiểm tra các thay đổi sau pilot
+
+Chạy `EXPO_PUBLIC_DISCOVERY_SOURCE=mock npx expo start --go` để thử dữ liệu mẫu. Chạy `node --test tests/*.test.mjs` để kiểm tra hợp đồng và các trường hợp biên.
+
+| Luồng | Kết quả cần đạt |
+| --- | --- |
+| Trang chủ → Đăng tuyển → Trang chủ → Back hai lần | Android trở về form theo lịch sử tab, sau đó thoát ứng dụng. Back trong màn chọn cuộc thi hoặc xem trước quay về form. |
+| Chọn cuộc thi và đặt hạn tuyển | Lịch khóa các ngày sau hạn. Ngày cuối dùng đúng giờ đóng đăng ký tại Việt Nam. Đề xuất chưa có hạn vẫn cho chọn ngày tương lai. |
+| Thay đổi lĩnh vực quan tâm rồi mở Trang chủ | Ưu tiên cuộc thi phù hợp trong nhóm cùng trạng thái đăng ký. Lọc thủ công và Tìm kiếm vẫn hoạt động độc lập. |
+| Tìm hội thoại ở trang sau | Tiếp tục tìm qua các trang chưa có kết quả. Khi đã có kết quả, dùng nút tải thêm để xem các trang sau. |
+| Đọc lịch sử chat khi có tin mới | Chỉ xác nhận đã đọc khi tin mới nhất hiện trên màn hình hội thoại đang mở và app ở tiền cảnh. |
+| Ứng tuyển khi chưa có CV | Gõ lời nhắn, chọn PDF và tải lên ngay tại biểu mẫu. Lời nhắn được giữ lại. Chia sẻ chỉ khi người dùng chọn ô xác nhận cho đơn này. |
+| Sửa bài khi hạn đăng ký thay đổi | Sau HTTP 422, tải lại thông tin và giữ phần đang sửa. Nếu không tải được, thử lại trước khi lưu. |
+| Đăng tuyển mất phản hồi và không ghi được nháp | Back mở xác nhận để xem lại đội hoặc bài tuyển. Thử đăng lại vẫn dùng cùng khóa trong thời hạn 24 giờ. |
+| iOS | Vuốt từ mép trái trên màn có nút Quay lại phải cho cùng kết quả như nhấn nút. |
+
+> Các mục theo issue bên dưới ghi lại các đợt kiểm tra trước đây. Khi kiểm tra phiên bản hiện tại, chạy tất cả các ca kiểm thử bằng lệnh ở trên.
+
 ## Ca kiểm thử issue #6
 
 | Ca thao tác | Kết quả cần thấy |
@@ -111,6 +129,8 @@ Tăng `version` và `android.versionCode` khi phát hành. Kiểm tra tải, cà
 
 Trong môi trường EAS dùng để build, đặt `EXPO_PUBLIC_SENTRY_DSN` theo project mobile và `EXPO_PUBLIC_SENTRY_ENVIRONMENT` theo đợt thử, ví dụ `pilot`. Đặt `SENTRY_ORG` và `SENTRY_PROJECT` để bật upload source map, cùng `SENTRY_AUTH_TOKEN` ở chế độ secret cho build. Khi DSN để trống, app chạy với giám sát tắt. [Tích hợp Sentry với Expo](https://docs.sentry.io/platforms/react-native/guides/expo/)
 
+Dùng `operation:messaging` cho hội thoại và yêu cầu chat, `operation:notifications` cho hộp thông báo. Các thẻ này áp dụng cho bản sau pilot. Không gắn ID người dùng hay nội dung tin nhắn vào thẻ.
+
 Từ một APK thử, tạo một lỗi kiểm chứng, tìm event trong đúng project và lọc theo release. Đối chiếu `request_id` của lỗi HTTP 5xx với `req.id` trong log API. Dữ liệu lỗi mạng và HTTP do API client bổ sung gồm tên thao tác, loại lỗi và request ID. Sentry thu stack trace và metadata phiên bản khi bắt crash. [Hồ sơ pilot và kiểm chứng lại](https://github.com/Multition/multition-docs/blob/main/development/assignment-3-pilot.md)
 
 [Kiến trúc và kế hoạch Assignment 3](https://github.com/Multition/multition-docs/blob/main/architecture/assignment-3.md)
@@ -122,11 +142,11 @@ Chế độ API gửi request theo OpenAPI MVP. Luồng nộp đơn, xét đơn 
 
 | Ca | Thao tác và kết quả cần thấy |
 | --- | --- |
-| Nộp và theo dõi | Tìm bài Nova hoặc Studio 24, chọn **Ứng tuyển vào đội** để mở hộp thoại gửi. Dùng **Thêm lời nhắn hoặc CV** trên bài nếu có nội dung bổ sung. Hộp thoại thành công có **Xem ứng tuyển của tôi** và **Về Trang chủ**. |
-| Rút đơn | Trên bài tuyển hoặc **Ứng tuyển của tôi**, chọn **Rút ứng tuyển** và xác nhận. Đơn chuyển sang **Đã rút đơn** và vẫn hiện trong lịch sử. |
+| Nộp và theo dõi | Tìm bài Nova hoặc Studio 24, chọn **Ứng tuyển** để viết lời nhắn và chọn chia sẻ CV nếu muốn. Hộp thoại thành công có **Xem ứng tuyển của tôi** và **Về Trang chủ**. |
+| Rút đơn | Trên bài tuyển hoặc **Ứng tuyển của tôi**, chọn **Rút ứng tuyển** và xác nhận. Đơn cũ vẫn hiện trong lịch sử. Mở lại bài còn nhận đơn và chọn **Ứng tuyển lại** nếu chưa có đội trong cuộc thi. Đơn mới cần chọn lại CV nếu muốn chia sẻ. Đơn đã bị từ chối vẫn chặn nộp lại. |
 | Xét đơn | Đổi sang trưởng đội, vào **Đội & bài đăng của tôi → Nova → Xem ứng viên**. Mở một đơn để xem lời nhắn, hồ sơ và quyền xem CV. Xác nhận ứng viên đưa app về màn quản lý với đội hình đã cập nhật. Trong **Đã xử lý**, các đơn còn lại của bài hiện lý do **Bài tuyển đã đủ người**. |
 | Cuộc thi chờ xác minh | Ứng viên gửi đơn từ màn của Spark và mở thẻ theo dõi riêng từ hộp thoại xác nhận. Trưởng đội vào bài Spark, thấy lý do chờ xác minh, nút chấp nhận bị khóa và vẫn có thể từ chối. |
-| Mất phản hồi | Bật **Mô phỏng mất phản hồi lần gửi hoặc duyệt tới** ở tab **Cá nhân**. Gửi đơn hoặc chấp nhận, rồi bấm thử lại. Chỉ có một đơn hoặc một lượt gia nhập đội. |
+| Mất phản hồi | Bật **Mô phỏng mất phản hồi thao tác ghi tiếp theo** ở tab **Cá nhân**. Gửi đơn hoặc chấp nhận, rồi bấm thử lại. Chỉ có một đơn hoặc một lượt gia nhập đội. |
 | Xem đội và rời đội | Ứng viên được chấp nhận mở **Xem đội hình → Mở chat nhóm**. Khi rời, đội biến mất khỏi danh sách hiện tại, đơn giữ trạng thái **Đã chấp nhận** và đường dẫn đội hoặc chat cũ hết quyền. |
 
 `npm run test:applications-contract` kiểm tra lớp HTTP, Problem Details, làm mới token, retry và các chuyển trạng thái khó tái lập bằng thao tác tuần tự.
@@ -136,17 +156,16 @@ Chế độ API gửi request theo OpenAPI MVP. Luồng nộp đơn, xét đơn 
 Kết quả kiểm tra nghiệp vụ của bản trước khi chỉnh giao diện theo Figma
 
 - `npm run typecheck` và `npm run lint` đều đạt.
-- `npm run test:applications-contract` đạt 5/5. `npm run test:discovery-contract` đạt 5/5.
 - Đã mở bài Nova, xác nhận gửi, thử gửi lại sau khi mất phản hồi và mở danh sách từ màn **Đã gửi ứng tuyển**. Danh sách hiển thị đúng một đơn Nova ở trạng thái **Đang chờ duyệt**.
 - Đã mở đội hình bằng tài khoản trưởng đội, chấp nhận đơn Nova vào suất cuối và thấy các đơn còn lại đóng với lý do **Bài tuyển đã đủ người**.
-- Đã đổi về ứng viêna, mở đội hình 4/4 và lịch sử cht, rời Nova rồi mở lại đơn từ lịch sử. Đơn vẫn là **Đã chấp nhận** và màn chi tiết báo quyền xem đội đã kết thúc.
+- Đã đổi về ứng viên, mở đội hình 4/4 và lịch sử chat, rời Nova rồi mở lại đơn từ lịch sử. Đơn vẫn là **Đã chấp nhận** và màn chi tiết báo quyền xem đội đã kết thúc.
 - Đã gửi và rút đơn Studio 24. Lịch sử vẫn hiển thị đơn với trạng thái **Đã rút đơn**.
 - Đã gửi đơn vào Spark khi cuộc thi chờ xác minh. Màn trưởng đội hiển thị lý do chờ, khóa nút chấp nhận và chuyển đơn sang **Đã từ chối** khi xác nhận từ chối.
 
 Kết quả sau khi chỉnh giao diện theo Figma
 
-- `npm run typecheck`, `npm run lint` và `git diff --check` đều đạt. Hai bộ test hợp đồng vẫn đạt 5/5 mỗi bộ.
-- Với dữ liệu mẫu, **Ứng tuyển vào đội** mở hộp thoại trên bài Nova. Nút gửi chuyển sang hộp thoại thành công, rồi **Xem ứng tuyển của tôi** mở đúng lịch sử với đơn **Chờ phản hồi**.
+- `npm run typecheck`, `npm run lint` và `git diff --check` đều đạt.
+- Với dữ liệu mẫu, **Ứng tuyển** mở biểu mẫu trên bài Nova. Nút gửi chuyển sang hộp thoại thành công, rồi **Xem ứng tuyển của tôi** mở đúng lịch sử với đơn **Chờ phản hồi**.
 - Từ lịch sử, nút **Quay lại** mở **Cá nhân**. Trưởng đội đã đi qua danh sách **Chờ phản hồi / Đã xử lý**, mở hồ sơ, xác nhận ứng viên, trở về màn quản lý có trạng thái **Đã đủ thành viên** rồi thấy đội hình **4/4**.
 
 ## Ca kiểm thử issue #9
@@ -154,7 +173,7 @@ Kết quả sau khi chỉnh giao diện theo Figma
 Chế độ API hỗ trợ chọn đội đang quản lý, mở đội hình và lịch sử bài, đăng thêm cho đội, sửa và đóng bài. App dùng cùng ID đội khi chuyển màn. [PR backend đăng tuyển](https://github.com/Multition/multition-api/pull/21) · [PR backend đọc đội](https://github.com/Multition/multition-api/pull/22)
 
 - **Nguồn dữ liệu.** Expo Go trên Android Emulator 17 dùng mock typed MVP. Bài mới, đội, Search và danh sách đơn dùng cùng dữ liệu trong phiên chạy.
-- **Kiểm tra tự động.** `npm run typecheck` và `npm run lint` đạt. `npm run test:discovery-contract` đạt 6/6 và `npm run test:applications-contract` đạt 8/8. Các ca bổ sung kiểm tra giữ ID khi tái sử dụng đề xuất, retry cùng idempotency key, khóa vai trò/số suất sau khi có đơn, đóng đơn đang chờ và lỗi `TEAM_CAPACITY_EXCEEDED` khi tranh suất cuối. HTTP fixture kiểm tra header, payload, method và Problem Details.
+- **Kiểm tra tự động.** `npm run typecheck` và `npm run lint` đạt. Các ca bổ sung kiểm tra giữ ID khi tái sử dụng đề xuất, retry cùng idempotency key, khóa vai trò/số suất sau khi có đơn, đóng đơn đang chờ và lỗi `TEAM_CAPACITY_EXCEEDED` khi tranh suất cuối. HTTP fixture kiểm tra header, payload, method và Problem Details.
 - **Kiểm tra HTTP local.** Client mobile đã chọn đội theo vai trò trưởng đội, đọc đội hình và lịch sử, đăng bài kèm đề xuất, sửa, đóng và dùng suất vừa giải phóng để đăng tiếp. Luồng tích hợp chạy với NestJS, PostgreSQL và token test.
 
 | Thao tác trên Android | Kết quả |
@@ -174,10 +193,10 @@ Expo Router chuyển ID từ bài tuyển, hồ sơ, đội hình và thông bá
 | --- | --- |
 | `npm run typecheck` | Đạt |
 | `npm run lint` | Đạt |
-| `npm run test:discovery-contract` | 6/6 |
-| `npm run test:applications-contract` | 12/12, gồm bốn ca mới cho chat, thông báo, HTTP và đồng bộ qua nhiều trang |
+| `npm run test:discovery-contract` | Đạt |
+| `npm run test:applications-contract` | Đạt, gồm các ca cho chat, thông báo, HTTP và đồng bộ qua nhiều trang |
 
-Chat, thông báo và ứng tuyển dùng chung phiên Supabase qua `ApplicationProviders` trong nhóm route đã xác thực. API thông báo đã có hai thao tác đọc hộp thư và đánh dấu đã đọc. Mở yêu cầu trò chuyện từ bài tuyển lấy người nhận từ bản ghi bài tuyển. Mở từ hồ sơ dùng API hồ sơ khi được bàn giao.
+Chat, thông báo và ứng tuyển dùng chung phiên Supabase qua `ApplicationProviders` trong nhóm route đã xác thực. Hộp thư hỗ trợ xem, đánh dấu đã đọc và xóa thông báo. Mở yêu cầu trò chuyện từ bài tuyển lấy người nhận từ bản ghi bài tuyển. Mở từ hồ sơ dùng API hồ sơ khi được bàn giao.
 
 Kiểm thử HTTP với NestJS, PostgreSQL và token thử nghiệm đã đi qua yêu cầu chat riêng, nộp và rút đơn, xác minh và duyệt đơn, gửi tin trong đội, đọc thông báo và thu hồi quyền chat sau khi rời đội. [API ứng tuyển và đội hình](https://github.com/Multition/multition-api/pull/25)
 
@@ -204,7 +223,7 @@ EXPO_PUBLIC_DISCOVERY_SOURCE=mock EXPO_PUBLIC_MOCK_NEW_PROFILE=true npx expo sta
 
 Đặt `EXPO_PUBLIC_MOCK_NEW_PROFILE=false` để dùng hồ sơ mẫu sẵn có. Ở chế độ mock, ứng viên và trưởng đội dùng chung đơn, hồ sơ và quyền chia sẻ CV trong phiên chạy. Bản development mới có thể mở tệp PDF đã chọn bằng trình đọc trên Android nếu thiết bị có trình đọc hỗ trợ.
 
-Typecheck và lint đạt. Test Applications đạt 14/14 và Discovery đạt 6/6. Test contract kiểm tra lưu hồ sơ, tải multipart, gửi lại sau HTTP 401, thử lại cùng mã yêu cầu và thu hồi quyền khi thay hoặc gỡ CV.
+Test contract kiểm tra lưu hồ sơ, tải multipart, gửi lại sau HTTP 401, thử lại cùng mã yêu cầu và thu hồi quyền khi thay hoặc gỡ CV.
 
 Trên Android API 37 với dữ liệu mẫu, đã chọn lĩnh vực, kiểm tra tên bắt buộc, tạo và chỉnh hồ sơ, mở mục Quyền riêng tư, kiểm tra giới hạn PDF, tải lại khi mất phản hồi và mở PDF trong trình đọc Android. Đơn Spark đã nhận CV khi gửi và cập nhật đúng khi thu hồi rồi chia sẻ lại. Backend ghi hồ sơ và lưu CV qua R2 còn chờ kiểm thử tích hợp. [Issue mobile #8](https://github.com/Multition/multition-mobile/issues/8) · [Issue API #9](https://github.com/Multition/multition-api/issues/9)
 
@@ -214,4 +233,4 @@ Tài khoản có `canModerateCompetitions` mở **Cá nhân → Duyệt cuộc t
 
 Để thử bằng dữ liệu mẫu, chạy dev client với `EXPO_PUBLIC_DISCOVERY_SOURCE=mock` và `EXPO_PUBLIC_MOCK_NEW_PROFILE=false`, rồi chọn **Cá nhân → Đổi sang admin mẫu**. CI chạy `npm run test:admin-contract` để kiểm tra phân quyền, đồng bộ bản ghi, xử lý xung đột khi gộp và gửi lại sau lỗi kết nối.
 
-Typecheck và lint đạt. Discovery đạt 6/6, Applications đạt 14/14 và Admin đạt 10/10. Trên Android API 37 với dữ liệu mẫu, đã kiểm tra quyền hiển thị mục duyệt, xác minh cuộc thi, lưu chỉnh sửa vào danh mục và xác nhận trước khi gộp đội xung đột.
+Trên Android API 37 với dữ liệu mẫu, đã kiểm tra quyền hiển thị mục duyệt, xác minh cuộc thi, lưu chỉnh sửa vào danh mục và xác nhận trước khi gộp đội xung đột.

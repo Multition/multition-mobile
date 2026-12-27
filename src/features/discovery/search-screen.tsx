@@ -18,7 +18,7 @@ export function SearchScreen({ openCompetition, openPost, initialKeyword }: {
   const { tab, setTab, keyword, setKeyword, competitions, posts, currentTime } = useSearchViewModel(initialKeyword);
   const [focused, setFocused] = useState(false);
   const results = tab === 'teams' ? posts : competitions;
-  const empty = <QueryState
+  const empty = results.refreshError ? null : <QueryState skeleton
     status={results.result.status}
     error={results.result.status === 'error' ? results.result.error : undefined}
     empty={keyword.trim() ? 'Không có kết quả phù hợp.' : tab === 'teams' ? 'Chưa có đội đang tuyển.' : 'Chưa có cuộc thi.'}
@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
   },
   fieldFocused: { borderColor: colors.teal, backgroundColor: colors.paper },
   input: {
-    minHeight: 46,
+    minHeight: 48,
     flex: 1,
     paddingVertical: 0,
     fontSize: 15,

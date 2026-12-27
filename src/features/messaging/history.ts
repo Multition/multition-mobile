@@ -1,4 +1,4 @@
-import type { Message, MessagingApi } from './api';
+import type { Conversation, Message, MessagingApi } from './api';
 
 type History = Awaited<ReturnType<MessagingApi['messages']>>;
 
@@ -24,4 +24,26 @@ export async function syncHistory(load: (cursor?: string) => Promise<History>, p
     items: mergeMessages(items, previous?.items ?? []),
     nextCursor: reachedHistory ? previous.nextCursor : page.nextCursor,
   };
+}
+
+export function conversationName(item: Conversation) {
+  return item.team?.name ?? item.peer?.displayName ?? 'Cuộc trò chuyện';
+}
+
+// Search the next pages until there is a result or the cursor is exhausted.
+// Keep the normal load-more button for subsequent matches.
+export async function findConversations(
+  api: Pick<MessagingApi, 'conversations'>, term: string, cursor: string | undefined, signal: AbortSignal,
+) {
+  const seen = new Set<string>();
+  for (;;) {
+    if (signal.aborted) throw new Error('Search cancelled');
+    if (cursor && seen.has(cursor)) throw new Error('Repeated conversation cursor');
+    if (cursor) seen.add(cursor);
+    const page = await api.conversations(cursor, signal);
+    if (!term) return page;
+    const items = page.items.filter((item) => conversationName(item).toLocaleLowerCase('vi').includes(term));
+    if (items.length || !page.nextCursor) return { ...page, items };
+    cursor = page.nextCursor;
+  }
 }

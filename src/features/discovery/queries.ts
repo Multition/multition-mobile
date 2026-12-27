@@ -7,8 +7,11 @@ import { ApiError } from '@/lib/api';
 import type { Page } from './api';
 
 export function useRefreshOnFocus(refresh: () => void) {
+  // The resource effect already loads on mount. Keep subsequent focus and resume refreshes.
+  const focusedOnce = useRef(false);
   useFocusEffect(useCallback(() => {
-    refresh();
+    if (focusedOnce.current) refresh();
+    focusedOnce.current = true;
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') refresh();
     });
@@ -45,7 +48,8 @@ export function useResource<T>(load: Loader<T> | null, retainOnRefresh = false) 
       (error: unknown) => {
         if (!request.signal.aborted) setCompleted((previous) => ({
           load, attempt, result: { status: 'error', error },
-          lastReady: previous?.load === load ? previous.lastReady : undefined,
+          lastReady: previous?.load === load && !(error instanceof ApiError && [401, 403, 404, 410].includes(error.status))
+            ? previous.lastReady : undefined,
         }));
       },
     );

@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, SectionList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useMessagingUnread } from '@/features/messaging/view-models';
@@ -17,6 +17,8 @@ export function HomeScreen({ openCompetition, openMessages }: {
   const { category, setCategory, competitions, currentTime } = useHomeViewModel();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { conversationIds, requestIds } = useMessagingUnread();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width < 340 || width / fontScale < 300;
   const unreadCount = conversationIds.length + requestIds.length;
   const filterLabel = category ? categoryLabels[category] : 'Tất cả lĩnh vực';
 
@@ -25,13 +27,13 @@ export function HomeScreen({ openCompetition, openMessages }: {
       <View style={styles.headerBar}>
         <View style={styles.brand}>
           <Image aria-hidden source={require('@/assets/images/multition-logo.png')} contentFit="contain" style={styles.logo} />
-          <Text style={styles.brandText}>Multition</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.5} style={styles.brandText}>Multition</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={unreadCount ? `Tin nhắn, ${unreadCount} mục chưa đọc` : 'Tin nhắn'} onPress={openMessages}
-          style={({ pressed }) => [styles.messages, pressed && styles.messagesPressed]}>
+          style={({ pressed }) => [styles.messages, compact && styles.compactMessages, pressed && styles.messagesPressed]}>
           <Image aria-hidden source={require('@/assets/images/messaging/chat.svg')}
             contentFit="contain" tintColor={colors.ink} style={styles.messageIcon} />
-          <Text style={styles.messageLabel}>Tin nhắn</Text>
+          {!compact && <Text style={styles.messageLabel}>Tin nhắn</Text>}
           {unreadCount > 0 && <Text style={styles.unreadBadge}>{unreadCount > 99 ? '99+' : unreadCount}</Text>}
         </Pressable>
       </View>
@@ -55,8 +57,8 @@ export function HomeScreen({ openCompetition, openMessages }: {
             <View style={styles.filterArrow}><Icon name="chevron" size={16} /></View>
           </Pressable>
         )}
-        renderSectionFooter={() => competitions.items.length === 0 ? (
-          <QueryState
+        renderSectionFooter={() => competitions.items.length === 0 && !competitions.refreshError ? (
+          <QueryState skeleton
             status={competitions.result.status}
             error={competitions.result.status === 'error' ? competitions.result.error : undefined}
             empty={category ? 'Chưa có cuộc thi nổi bật trong lĩnh vực này.' : 'Chưa có cuộc thi nổi bật.'}
@@ -133,6 +135,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.teal,
   },
+  compactMessages: { minWidth: 48, gap: 5, paddingHorizontal: 10 },
   messagesPressed: { borderColor: colors.tealDark },
   messageIcon: { width: 20, height: 20 },
   messageLabel: { color: colors.ink, fontSize: 14, fontWeight: '700', flexShrink: 1 },

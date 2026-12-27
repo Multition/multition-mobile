@@ -51,7 +51,7 @@ export function useProfileForm(initial: ProfileInput) {
   }
 
   return { data, update, skillsText, setSkillsText, skills, minHours, setMinHours, maxHours, setMaxHours,
-    mode, setMode, validation: showErrors && hasErrors ? errors : undefined, save,
+    mode, setMode, errors, validation: showErrors && hasErrors ? errors : undefined, save,
     pending: operation.pending, failure: operation.failure };
 }
 
@@ -77,9 +77,13 @@ export function useEvidenceForm(initial?: Evidence) {
 }
 
 export function useCvViewModel() {
+  const me = useMyProfileViewModel(true);
+  return useCvActions(me);
+}
+
+export function useCvActions(me: ReturnType<typeof useMyProfileViewModel>) {
   const { api, demo } = useApplicationsSource();
   const { update } = useAccount();
-  const me = useMyProfileViewModel();
   const operation = useOperation(me.retry);
   const [attempt, setAttempt] = useState<CvAttempt>();
   const [issue, setIssue] = useState<string>();

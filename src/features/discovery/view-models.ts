@@ -94,14 +94,14 @@ export function useCompetitionViewModel(id: string | undefined) {
   return { competition, posts, openOfficialSource, linkError };
 }
 
-export function useRecruitmentViewModel(id: string | undefined) {
+export function useRecruitmentViewModel(id: string | undefined, retainOnRefresh = false) {
   const api = useDiscoveryApi();
   const load = useCallback(async (signal: AbortSignal) => {
     if (!id) throw new ApiError(404, 'NOT_FOUND');
     return api.getPost(id, signal);
   }, [api, id]);
 
-  const post = useResource(load);
+  const post = useResource(load, retainOnRefresh);
   useRefreshOnFocus(post.retry);
   return post;
 }

@@ -10,7 +10,7 @@ import { useDiscoveryApi } from '@/features/discovery/source';
 import { ApiError } from '@/lib/api';
 
 import { useRecruitmentDraft } from './drafts';
-import { blankPost, existingFields, integer, parsePost, parseProposal, postChanges,
+import { blankPost, existingFields, integer, mergePostDraft, parsePost, parseProposal, postChanges,
   type FieldErrors, type PostFields, type Proposal } from './form';
 
 type Stage = 'form' | 'competition' | 'preview';
@@ -82,10 +82,16 @@ export function usePublishViewModel(initialTeamId?: string, initialCompetitionId
     return { ...page, items: page.items.map((item) => ({ ...item, id: item.team.id })) };
   }, [api]);
   const teams = usePages(forExistingTeam && !teamId ? loadTeams : null);
-  const loadTeam = useCallback((signal: AbortSignal) => api.team(teamId!, signal), [api, teamId]);
+  const loadTeam = useCallback(async (signal: AbortSignal) => {
+    const team = await api.team(teamId!, signal);
+    const registrationDeadline = await loadTeamDeadline(team, discovery, signal);
+    return { ...team, registrationDeadline };
+  }, [api, teamId, discovery]);
   const team = useResource(forExistingTeam && teamId ? loadTeam : null);
   const selectedTeam = team.result.status === 'ready' ? team.result.data : undefined;
   const selectedCompetition = competition.result.status === 'ready' ? competition.result.data : undefined;
+  const registrationDeadline = forExistingTeam
+    ? selectedTeam?.registrationDeadline : selectedCompetition?.registrationDeadlineAt;
   const minimum = Math.max(2, selectedCompetition?.minTeamSize ?? 2);
   const maximum = Math.min(32767, selectedCompetition?.maxTeamSize ?? 32767);
   const fixedSize = minimum === maximum ? minimum : undefined;
@@ -129,7 +135,7 @@ export function usePublishViewModel(initialTeamId?: string, initialCompetitionId
       selection = { teamName: name, competition: selectedCompetition };
     }
 
-    const parsed = parsePost(fields, available);
+    const parsed = parsePost(fields, available, { registrationDeadline });
     if ('errors' in parsed) Object.assign(errors, parsed.errors);
     else if (target && selection && !Object.keys(errors).length) {
       return { preview: { input: { ...target, post: parsed.post }, ...selection } };
@@ -176,6 +182,8 @@ export function usePublishViewModel(initialTeamId?: string, initialCompetitionId
         change({ attempt: undefined });
         if (cause instanceof ApiError && [403, 404, 409, 422].includes(cause.status)) {
           if (forExistingTeam) team.retry();
+          else if (cause.status === 422) competition.retry();
+          if (cause.status === 422) setShowErrors(true);
           if (cause.code === 'ALREADY_IN_TEAM') teams.retry();
           setStage('form');
         }
@@ -198,14 +206,23 @@ export function usePublishViewModel(initialTeamId?: string, initialCompetitionId
     setRetryExpired(false);
   }
 
-  return { stage, setStage, fields, change, forExistingTeam, teamName, teamSize, fixedSize, available,
+  return { stage, setStage, fields, registrationDeadline, change, forExistingTeam, teamName, teamSize, fixedSize, available,
     teamId, competitionId, proposing, proposal, storageFailed, hasDraft: !!stored,
     keyword, setKeyword, competitions, competition, selectedCompetition, teams, team, selectedTeam,
     review, preview, publish, saved, reset, error, unconfirmed, retryExpired,
     fieldErrors: showErrors ? validate().errors : undefined, ...operation };
 }
 
+// Team references do not carry the registration deadline. Proposals are private
+// until verified and cannot be fetched through the competition catalog.
+async function loadTeamDeadline(team: Team, discovery: ReturnType<typeof useDiscoveryApi>, signal: AbortSignal) {
+  const reference = team.team.competition;
+  if (reference.verificationStatus !== 'VERIFIED') return null;
+  return (await discovery.getCompetition(reference.id, signal)).registrationDeadlineAt;
+}
+
 export function useManagedPost(teamId?: string, postId?: string) {
+  const discovery = useDiscoveryApi();
   const { api } = useApplicationsSource();
   const load = useCallback(async (signal: AbortSignal) => {
     if (!teamId || !postId) throw new ApiError(404, 'NOT_FOUND');
@@ -215,40 +232,50 @@ export function useManagedPost(teamId?: string, postId?: string) {
     do {
       const page = await api.managedPosts(teamId, cursor, signal);
       const post = page.items.find((item) => item.id === postId);
-      if (post) return { team, post };
+      if (post) return { team, post, registrationDeadline: await loadTeamDeadline(team, discovery, signal) };
       cursor = page.nextCursor ?? undefined;
     } while (cursor);
     throw new ApiError(404, 'NOT_FOUND');
-  }, [api, teamId, postId]);
-  return useResource(load);
+  }, [api, discovery, teamId, postId]);
+  return useResource(load, true);
 }
 
-export function useEditPostViewModel(original: ManagedPost, current: ManagedPost, team: Team, refresh: () => void, saved: () => void) {
+export function useEditPostViewModel(current: ManagedPost, team: Team, refresh: () => void, saved: () => void,
+  registrationDeadline: string | null) {
   const { api } = useApplicationsSource();
-  const draft = useRecruitmentDraft<{ fields: PostFields; updatedAt: string }>(`edit:${original.id}`);
-  const hasDraft = draft.stored?.updatedAt === original.updatedAt;
-  const fields = hasDraft && draft.stored ? draft.stored.fields : existingFields(original);
+  const [initialDeadline] = useState(registrationDeadline);
+  const draft = useRecruitmentDraft<{ fields: PostFields; base?: PostFields; updatedAt: string }>(`edit:${current.id}`);
+  const stored = draft.stored;
+  const hasDraft = !!stored && (!!stored.base || stored.updatedAt === current.updatedAt);
+  const base = existingFields(current);
+  const fields = hasDraft ? mergePostDraft(current, stored.base ?? base, stored.fields) : base;
   const [showErrors, setShowErrors] = useState(false);
   const operation = useOperation(refresh);
   const available = team.availableToPublish + current.slotsRemaining;
   const locked = current.hasApplications;
-  const parsed = parsePost(fields, available, original, locked);
+  const parsed = parsePost(fields, available, { original: current, locked, registrationDeadline });
 
   async function save() {
     if (current.status !== 'OPEN' || team.membership.role !== 'CAPTAIN') return;
     setShowErrors('errors' in parsed);
     if ('errors' in parsed) return parsed.errors;
-    const changes = postChanges(parsed.post, original, locked);
+    const changes = postChanges(parsed.post, current, locked);
     if (Object.keys(changes).length) {
       const result = await operation.run(() => api.editPost(current.id, changes), { refreshOnSuccess: false });
-      if (!result || !('data' in result)) return;
+      if (!result || !('data' in result)) {
+        if (result?.cause instanceof ApiError && result.cause.status === 422) {
+          setShowErrors(true);
+          refresh();
+        }
+        return;
+      }
     }
     draft.save();
     saved();
   }
 
-  return { fields, locked, save, available, hasDraft, storageFailed: draft.storageFailed,
+  return { fields, locked, save, available, hasDraft, deadlineChanged: initialDeadline !== registrationDeadline, storageFailed: draft.storageFailed,
     reset: () => { draft.save(); setShowErrors(false); operation.clearError(); },
-    setFields: (fields: PostFields) => draft.save({ fields, updatedAt: original.updatedAt }),
+    setFields: (fields: PostFields) => draft.save({ fields, base, updatedAt: current.updatedAt }),
     fieldErrors: showErrors && 'errors' in parsed ? parsed.errors : undefined, ...operation };
 }
